@@ -352,7 +352,7 @@ class Model:
             'paint': P['base'], 'mark': P['mark'], 'metal': P['metal'], 'dark': '#2b2b2a', 'black': '#080808', 'rubber': '#2a2826',
             'glass': '#1a2b33', 'cloth': P['cloth'], 'sandbag': '#9c8a67', 'concrete': '#96938b', 'wood': '#7a5f40', 'lamp': '#fff1c4',
             'white': '#cfcabb', 'trackmat': '#4b4744', 'skin': '#a67857', 'net': '#565c40', 'earth': '#65523c', 'yellow': '#c89b2b',
-            'glow': '#ff8a3a', 'steel': '#7d7f80', 'coil': '#a8713a', 'screen': '#7fd0ff',
+            'glow': '#ff8a3a', 'steel': '#7d7f80', 'coil': '#a8713a', 'screen': '#7fd0ff', 'brick': '#8a5a45', 'roof': '#6d4538',
         }[key]
         rough0 = dict(paint=.72, mark=.62, metal=.48, glass=.12, rubber=.9, lamp=.3, white=.7, steel=.38, coil=.35).get(key, .92)
         metal0 = dict(metal=.75, steel=.9, coil=.9, trackmat=.6).get(key, 0)
@@ -366,6 +366,16 @@ class Model:
             col = mix(math_('MULTIPLY', b, self.camo), col, lin(P['alt']))
         if key == 'sandbag':
             col = mix(ramp(noise(.9, 2, .5, 5), .3, .7), lin('#a8966f'), lin('#7f7053'))
+        if key == 'brick':
+            bt = N.new('ShaderNodeTexBrick')
+            mpb = N.new('ShaderNodeMapping')
+            mpb.inputs['Rotation'].default_value = (rad(90), 0, 0)
+            sx = N.new('ShaderNodeSeparateXYZ'); L.new(tc.outputs['Object'], sx.inputs[0])
+            cx = N.new('ShaderNodeCombineXYZ'); L.new(math_('ADD', sx.outputs[0], sx.outputs[1]), cx.inputs[0]); L.new(sx.outputs[2], cx.inputs[1])
+            L.new(cx.outputs[0], bt.inputs['Vector'])
+            bt.inputs['Scale'].default_value = 2.2
+            bt.inputs['Color1'].default_value, bt.inputs['Color2'].default_value, bt.inputs['Mortar'].default_value = lin('#8f5b45'), lin('#6f4637'), lin('#a09482')
+            col = bt.outputs[0]
         # tonal variation
         vari = math_('ADD', .72, math_('MULTIPLY', fine, .55))
         if key not in ('black', 'lamp', 'glow', 'screen'):
@@ -376,7 +386,7 @@ class Model:
         bev = N.new('ShaderNodeBevel')
         bev.samples = 6
         bev.inputs[0].default_value = .035
-        if key in ('paint', 'mark', 'metal', 'steel', 'white', 'yellow', 'concrete'):
+        if key in ('paint', 'mark', 'metal', 'steel', 'white', 'yellow', 'concrete', 'brick'):
             dot = N.new('ShaderNodeVectorMath')
             dot.operation = 'DOT_PRODUCT'
             L.new(bev.outputs[0], dot.inputs[0])
