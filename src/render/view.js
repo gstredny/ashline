@@ -40,7 +40,7 @@ export class View {
     this.r = renderer; this.sim = sim; this.sound = sound; this.q = quality; this.time = 0; this.vis = new Map(); this.wrecks = []; this.corpses = []; this.shells = new Map(); this.selected = new Set(); this.ghost = null; this.showZone = 0; this.shake = 0; this.jets = []; this.pings = []; this.aimAt = null;
     this.cam = new THREE.PerspectiveCamera(30, 2, 5, 420); this.tx = sim.m.hq[0] + 26; this.tz = sim.m.hq[1]; this.dist = 68; this.minD = 34; this.maxD = 118;
     renderer.toneMappingExposure = T.expo; scene.background = new THREE.Color(T.fog); scene.fog = new THREE.Fog(T.fog, 120, 290);
-    const L = await lib.misc(), names = ['command', 'mgnest', 'atgun', 'howitzer', 'sam', 'rail', 'barricade', 'depot', 'mine', 'warden', 'lynx', 'raider', 'jackal', 'boar', 'mammoth', 'hailstorm', 'vulture', 'wasp', 'goliath', 'colossus', 'falcon'];
+    const L = await lib.misc(), names = ['command', 'mgnest', 'atgun', 'howitzer', 'sam', 'rail', 'barricade', 'depot', 'mine', 'warden', 'lynx', 'raider', 'jackal', 'boar', 'mammoth', 'hailstorm', 'vulture', 'wasp', 'goliath', 'colossus', 'falcon'], need = new Set(['command', 'falcon', 'warden', ...sim.m.waves.flat().map((w) => w[0]), ...(sim.kinds || [...names, 'rifle', 'rocket', 'conscript', 'breaker'])]);
     // light
     const raw = new Uint16Array(lib.field.bytes('env.' + T.env)), h = Math.sqrt(raw.length / 8) | 0, env = new THREE.DataTexture(raw, h * 2, h, THREE.RGBAFormat, THREE.HalfFloatType); env.mapping = THREE.EquirectangularReflectionMapping; env.flipY = false; env.minFilter = env.magFilter = THREE.LinearFilter; env.needsUpdate = true;
     const flip = new Uint16Array(raw.length); for (let y = 0; y < h; y++) flip.set(raw.subarray(y * h * 8, (y + 1) * h * 8), (h - 1 - y) * h * 8); env.image.data = flip;
@@ -54,8 +54,8 @@ export class View {
     this.gtex = g4;
     // army
     this.kinds = {}; const trk = makeTrackMaterial(L.trc, L.trn), CAP = { mine: 60, barricade: 40, wasp: 60, command: 1, goliath: 2, colossus: 1, falcon: 2, rail: 12, howitzer: 16, sam: 20, depot: 6 };
-    await Promise.all(names.map(async (n) => { const t = await lib.set(lib.army, n); this.kinds[n] = new Kind(scene, lib.army.model(n), modelMaterial(t), trk, CAP[n] || 36); }));
-    this.men = {}; await Promise.all(Object.keys(MEN).map(async (n) => { const t = await lib.set(lib.army, n); this.men[n] = new Soldiers(scene, lib.army.model(n), t, MEN[n]); }));
+    await Promise.all(names.filter((n) => need.has(n)).map(async (n) => { const t = await lib.set(lib.army, n); this.kinds[n] = new Kind(scene, lib.army.model(n), modelMaterial(t), trk, CAP[n] || 36); }));
+    this.men = {}; await Promise.all(Object.keys(MEN).filter((n) => need.has(n)).map(async (n) => { const t = await lib.set(lib.army, n); this.men[n] = new Soldiers(scene, lib.army.model(n), t, MEN[n]); }));
     this.fx = new Effects(scene, L.fxc, L.fxa, T); this.marks = new Marks(scene, this.y);
     await this.dress(lib, T);
     renderer.compile(scene, this.cam);
@@ -100,7 +100,7 @@ export class View {
     await Promise.all(Object.entries(by).map(async ([n, list]) => {
       const j = lib.field.json(n + '.json'), map = await lib.field.tex(n + '.t', { srgb: true, aniso: 2 }), sh = await lib.field.tex(n + '.s', {}), pg = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry(); g.index = pg.index; g.setAttribute('position', pg.attributes.position); g.setAttribute('uv', pg.attributes.uv); g.setAttribute('normal', pg.attributes.normal);
       list.sort((a, b) => a[1] - b[1]); const vw = new Float32Array(list.length); g.setAttribute('iV', new THREE.InstancedBufferAttribute(vw, 1));
-      const mat = new THREE.MeshBasicMaterial({ map, color: new THREE.Color(tt).multiplyScalar(n === 'dead' ? 2.4 : 1), alphaTest: n === 'dead' ? .2 : .38, alphaToCoverage: true, side: THREE.DoubleSide }); mat.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float iV;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x = (vMapUv.x + iV) * .25;'); };
+      (this.own ||= []).push(map); const mat = new THREE.MeshBasicMaterial({ map, color: new THREE.Color(tt).multiplyScalar(n === 'dead' ? 2.4 : 1), alphaTest: n === 'dead' ? .2 : .38, alphaToCoverage: true, side: THREE.DoubleSide }); mat.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float iV;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x = (vMapUv.x + iV) * .25;'); };
       const im = new THREE.InstancedMesh(g, mat, list.length), up = new THREE.Vector3(0, Math.cos(PITCH), -Math.sin(PITCH)), nrm = new THREE.Vector3(0, Math.sin(PITCH), Math.cos(PITCH)), rot = new THREE.Matrix4().makeRotationX(-PITCH), shadows = [];
       list.forEach(([x, z, s, v], i) => { const c = P.set(x, this.y(x, z) - .1, z).addScaledVector(up, (j.size / 2 - j.base) * s).addScaledVector(nrm, j.half * .55 * s); M.copy(rot).scale(R.set(j.size * s, j.size * s, 1)).setPosition(c); im.setMatrixAt(i, M); vw[i] = v; shadows.push([x, z, j.shadow * s, v]); if (s < 2 && j.size * s < 6) this.loose.push([im, i, x, z]); });
       im.frustumCulled = false; scene.add(im); if (!T.night) this.ground.stamps.shadows(this.r, this.ground.rt, sh, shadows); sh.dispose();
@@ -286,6 +286,6 @@ export class View {
   sight(g, r, c) { const K = this.marks, ter = this.sim.terrain, n = 40; for (let i = 0; i < n; i++) { const p = i / n * 6.2832, q = (i + 1) / n * 6.2832; let far = r; for (let d = 3; d < r; d += 1.8) { const x = g.x + Math.cos(p + .08) * d, z = g.z + Math.sin(p + .08) * d; if (!ter.clear(g.x, g.z, x, z)) { far = d - 1.4; break; } } if (far < r) K.quad(g.x + Math.cos(p) * far, g.z + Math.sin(p) * far, g.x + Math.cos(p) * r, g.z + Math.sin(p) * r, g.x + Math.cos(q) * r, g.z + Math.sin(q) * r, g.x + Math.cos(q) * far, g.z + Math.sin(q) * far, [.05, .05, .05], .38); } }
 
   dispose() {
-    const tex = new Set(); this.scene.traverse((o) => { if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); if (o.material) o.material.dispose(); }); this.ground.dispose(); this.env.dispose(); this.sun.shadow.map?.dispose(); for (const g of this.gtex) { g.c.dispose(); g.n.dispose(); }
+    const tex = new Set(); this.scene.traverse((o) => { if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); if (o.material) o.material.dispose(); }); this.ground.dispose(); this.env.dispose(); this.sun.shadow.map?.dispose(); for (const t of this.own || []) t.dispose(); for (const g of this.gtex) { g.c.dispose(); g.n.dispose(); }
   }
 }
