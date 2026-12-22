@@ -9,9 +9,9 @@ import { Effects, Marks } from './effects.js';
 
 const PITCH = 50 * Math.PI / 180, SUN = new THREE.Vector3(-.55, .75, -.35).normalize();
 const MEN = { rifle: 0, rocket: 1, conscript: 0, breaker: 1 };
-const LENGTH = { warden: 7.2, lynx: 6.4, raider: 5.2, jackal: 5.5, boar: 6.7, mammoth: 8.4, hailstorm: 6.6, goliath: 11.5, colossus: 19 };
-const TRACK = { warden: 1.47, lynx: 1.34, jackal: 1.18, boar: 1.4, mammoth: 1.8, goliath: 2.32, colossus: 3.75 };
-const SHOT = { mgnest: 'mg', rifle: 'rifle', conscript: 'rifle', raider: 'mg', lynx: 'auto', vulture: 'auto', command: 'mg', atgun: 'at', warden: 'tank', jackal: 'at', boar: 'tank', mammoth: 'tank', howitzer: 'howitzer', goliath: 'siege', colossus: 'siege', rail: 'rail' };
+const LENGTH = { warden: 7.2, lynx: 6.4, raider: 5.2, jackal: 5.5, boar: 6.7, mammoth: 8.4, hailstorm: 6.6, heavy: 8.4, flak: 6.4, truck: 6.6, goliath: 11.5, colossus: 19 };
+const TRACK = { warden: 1.47, lynx: 1.34, jackal: 1.18, boar: 1.4, mammoth: 1.8, heavy: 1.8, flak: 1.34, goliath: 2.32, colossus: 3.75 };
+const SHOT = { mgnest: 'mg', rifle: 'rifle', conscript: 'rifle', raider: 'mg', lynx: 'auto', vulture: 'auto', heli: 'auto', flak: 'auto', heavy: 'tank', command: 'mg', atgun: 'at', warden: 'tank', jackal: 'at', boar: 'tank', mammoth: 'tank', howitzer: 'howitzer', goliath: 'siege', colossus: 'siege', rail: 'rail' };
 const lerp = (a, b, t) => a + (b - a) * t, wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 const seeded = (s) => () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
 const M = new THREE.Matrix4(), F = new THREE.Vector3(), U = new THREE.Vector3(), R = new THREE.Vector3(), P = new THREE.Vector3();
@@ -38,9 +38,9 @@ export class View {
   async init(renderer, lib, groundPack, sim, themeName, sound, quality) {
     const T = this.theme = THEMES[themeName], scene = this.scene = new THREE.Scene();
     this.r = renderer; this.sim = sim; this.sound = sound; this.q = quality; this.time = 0; this.vis = new Map(); this.wrecks = []; this.corpses = []; this.shells = new Map(); this.selected = new Set(); this.ghost = null; this.showZone = 0; this.shake = 0; this.jets = []; this.pings = []; this.aimAt = null;
-    this.cam = new THREE.PerspectiveCamera(30, 2, 5, 420); this.tx = sim.m.hq[0] + 26; this.tz = sim.m.hq[1]; this.dist = 68; this.minD = 34; this.maxD = 118;
+    this.cam = new THREE.PerspectiveCamera(30, 2, 5, 420); this.tx = sim.m.hq[0] + 26; this.tz = sim.m.hq[1] + 6; this.dist = 72; this.minD = 34; this.maxD = 118;
     renderer.toneMappingExposure = T.expo; scene.background = new THREE.Color(T.fog); scene.fog = new THREE.Fog(T.fog, 120, 290);
-    const L = await lib.misc(), names = ['command', 'mgnest', 'atgun', 'howitzer', 'sam', 'rail', 'barricade', 'depot', 'mine', 'warden', 'lynx', 'raider', 'jackal', 'boar', 'mammoth', 'hailstorm', 'vulture', 'wasp', 'goliath', 'colossus', 'falcon'], need = new Set(['command', 'falcon', 'warden', ...sim.m.waves.flat().map((w) => w[0]), ...(sim.kinds || [...names, 'rifle', 'rocket', 'conscript', 'breaker'])]);
+    const L = await lib.misc(), names = ['command', 'mgnest', 'atgun', 'howitzer', 'sam', 'rail', 'barricade', 'depot', 'mine', 'warden', 'lynx', 'raider', 'jackal', 'boar', 'mammoth', 'hailstorm', 'vulture', 'wasp', 'goliath', 'colossus', 'falcon', 'heli', 'truck', 'heavy', 'flak'], need = new Set(['command', ...sim.powers.flatMap((p) => ({ airstrike: ['falcon'], reserve: ['warden'] })[p.key] || []), ...sim.m.waves.flat().map((w) => w[0]), ...(sim.kinds || [...names, 'rifle', 'rocket', 'conscript', 'breaker'])]);
     // light
     this.sky = new Uint16Array(lib.field.bytes('env.' + T.env)); this.light(); scene.environmentIntensity = T.night ? 3 : .8;
     const sun = this.sun = new THREE.DirectionalLight(T.sun, T.sunI); sun.castShadow = true; const s = sun.shadow; s.mapSize.set(quality.high ? 2048 : 1024, quality.high ? 2048 : 1024); s.bias = -.0007; s.normalBias = .05; s.camera.near = 10; s.camera.far = 260; scene.add(sun, sun.target);
@@ -186,6 +186,7 @@ export class View {
     if (s.kind === 'command') { const a = s.wp[0].target && this.sim.map.get(s.wp[0].target); return P.set(s.x + 2.2, this.y(s.x, s.z) + 3.3, s.z + (a && a.z < s.z ? -2 : 2.4)); }
     const second = (e.n || 0) % 2 || (e.salvo && e.n % 2); const k = this.kinds[s.kind];
     if (e.wi && s.kind === 'colossus') { const o = v.o; this.kinds.colossus.muzzle(v.base, o, second, P); return P.lerp(R.set(s.x, P.y + 1, s.z), .3); }
+    if (e.wi && s.def.fly) return k.muzzle(v.base, v.o, second, P);
     if (e.wi) return P.set(s.x + Math.cos(s.ta) * 1.6, this.y(s.x, s.z) + (s.def.boss ? 4.2 : 2.9), s.z + Math.sin(s.ta) * 1.6);
     return k.muzzle(v.base, v.o, second, P);
   }
@@ -236,14 +237,14 @@ export class View {
     R.crossVectors(F, U).normalize(); U.crossVectors(R, F); v.base.makeBasis(F, U, R).setPosition(x, v.y, z);
     if (!e.ready) { const k = .35 + .65 * (e.prog || 0); v.base.scale(P.set(1, k, 1)); if (Math.random() < dt * 9) this.fx.puff(x + (Math.random() - .5) * d.r * 2, g + .4, z + (Math.random() - .5) * d.r * 2, .8, 2.4, .8, [.62, .54, .42], .35); if (Math.random() < dt * 5) this.fx.sparks(x + (Math.random() - .5) * d.r, g + 1.2, z + (Math.random() - .5) * d.r, 3, 3.5); }
     const f = e.hp / e.max, o = v.o, tgt = e.wp[0] && this.sim.map.get(e.wp[0].target); o.turret = d.fly ? 0 : wrap(ta - (d.veh ? a : 0)); o.recoil = v.rec[0] * (d.boss ? .9 : .62); o.roll = v.roll; o.rotor = v.rotor;
-    let pitch = 0; if (e.kind === 'howitzer') pitch = tgt ? .72 : .5; else if (e.kind === 'hailstorm') pitch = tgt ? .6 : .05; else if (e.kind === 'sam') pitch = tgt?.def.fly ? .5 : .22; else if (tgt?.def.fly && !d.boss) pitch = .35; else if (tgt) pitch = Math.max(-.12, Math.min(.2, (this.y(tgt.x, tgt.z) - v.y) / Math.max(6, Math.hypot(tgt.x - x, tgt.z - z)))); v.pitch = lerp(v.pitch || 0, pitch, Math.min(1, dt * 3)); o.pitch = v.pitch;
+    let pitch = 0; if (e.kind === 'howitzer') pitch = tgt ? .72 : .5; else if (e.def.weapons[0]?.rocketArt) pitch = tgt ? .6 : .05; else if (e.kind === 'sam') pitch = tgt?.def.fly ? .5 : .22; else if (tgt?.def.fly && !d.boss) pitch = .35; else if (tgt) pitch = Math.max(-.12, Math.min(.2, (this.y(tgt.x, tgt.z) - v.y) / Math.max(6, Math.hypot(tgt.x - x, tgt.z - z)))); v.pitch = lerp(v.pitch || 0, pitch, Math.min(1, dt * 3)); o.pitch = v.pitch;
     const flash = Math.max(0, 1 - (this.sim.t - e.hurt) * 9); o.tint = f < .5 || flash > 0 ? [(.55 + .45 * Math.min(1, f * 2)) * (1 + flash * .5), (.55 + .45 * Math.min(1, f * 2)) * (1 + flash * .3), (.55 + .45 * Math.min(1, f * 2)) * (1 + flash * .25)] : null;
     this.kinds[e.kind]?.put(v.base, o);
     if (f < .55 && e.ready && !d.bomb && e.kind !== 'mine' && e.kind !== 'barricade' && (v.smoke -= dt) < 0) { v.smoke = .1 + f * .55; this.fx.puff(x + (Math.random() - .5) * d.r * .6, v.y + (d.fly ? .5 : 2), z + (Math.random() - .5) * d.r * .6, .9, 3.4 + (1 - f) * 2, 1.8, f < .28 ? [.12, .11, .1] : [.42, .41, .4], .55, { vy: 2.4 }); if (f < .28) this.fx.sheet('flame', x + (Math.random() - .5) * d.r * .5, v.y + (d.fly ? 0 : 1.6), z, 2.2, .7, { loop: 1, seed: Math.random() * 24 | 0 }); }
     this.bar(e, x, v.y + (d.fly ? 3.6 : e.kind === 'command' ? 7 : d.boss ? 7.5 : 4.4), z);
   }
   marksGlow(x, y, z) { if (Math.random() < .5) this.fx.add({ k: 1, x, y, z, s: 1.5, s1: 1.5, life: .05, r: 1, gr: .85, b: .55, a: .75 }); }
-  bar(e, x, y, z) { const f = e.hp / e.max, sel = this.selected.has(e.id); if (e.kind === 'mine' || (e.def.bomb && f > .99) || e.def.boss) return; const pips = e.side === 0 && (e.level > 1 || e.rank) ? Math.max(e.level - 1, e.rank) : 0; if (f < .995 || sel || pips) this.marks.bar(x, y, z, Math.min(6, 1.7 + e.def.r * .95), f, e.side, pips); }
+  bar(e, x, y, z) { const f = e.hp / e.max, sel = this.selected.has(e.id); if (e.kind === 'mine' || (e.def.bomb && f > .99) || e.def.boss) return; const pips = e.side === 0 && (e.level > 1 || e.rank) ? Math.max(e.level - 1, e.rank) : 0; if (e.kind !== 'command' || f < .995 || sel) this.marks.bar(x, y, z, Math.min(6, 1.7 + e.def.r * .95), f, e.side, pips); }
 
   squad(e, v, x, z, a, ta, dt) {
     const n = Math.min(e.def.men, Math.max(1, Math.ceil(e.hp / e.max * e.def.men))), S = this.men[e.kind]; v.men ||= Array.from({ length: e.def.men }, (_, i) => { const [ox, oz] = manOffset(i, e.def.men); return { x: x + ox, z: z + oz, a, ph: Math.random() * 8, pose: POSE.idle, prev: POSE.idle, k: 1, fire: 0 }; });
@@ -261,7 +262,7 @@ export class View {
     for (const w of this.wrecks) {
       const y = this.y(w.x, w.z), sink = Math.max(0, w.t - w.life + 3) * .8; M.copy(w.base); if (w.fall > 0) { w.fall -= dt * (4 + w.t * 16); M.elements[13] = y + Math.max(.2, w.fall); if (w.fall <= .2) { w.fall = 0; this.fx.explosion(w.x, y, w.z, 1.9, { dirt: true }); this.ground.crater(w.x, w.z, 4); this.hear('boom2', w.x, w.z, .8); } } else if (UNITS[w.kind].fly) M.elements[13] = y + .2;
       M.elements[13] -= sink; if (w.struct) M.scale(P.set(1, Math.max(.3, 1 - w.t * 1.6), 1));
-      const p = w.o.pop; if (p && w.kind !== 'raider' && w.kind !== 'hailstorm') { if (w.vy > -90) { w.vy -= dt * 17; p.y += w.vy * dt; p.rz += w.spin * dt * 1.4; p.rx += w.spin * dt; if (p.y < .25 && w.vy < 0) { p.y = .25; p.rx = .22; p.rz = .12; w.vy = -99; } } }
+      const p = w.o.pop; if (p && !['raider', 'hailstorm', 'truck'].includes(w.kind)) { if (w.vy > -90) { w.vy -= dt * 17; p.y += w.vy * dt; p.rz += w.spin * dt * 1.4; p.rx += w.spin * dt; if (p.y < .25 && w.vy < 0) { p.y = .25; p.rx = .22; p.rz = .12; w.vy = -99; } } }
       this.kinds[w.kind].put(M, w.o); if (w.t < w.life - 6 && w.fall <= 0 && (w.smoke -= dt) < 0) { const hot = Math.max(.25, 1 - w.t / w.life); w.smoke = .16 + (1 - hot) * .3; const q = () => (Math.random() - .5) * w.r * .9; this.fx.puff(w.x + q(), y + 2, w.z + q(), 1.2, 6 * hot + 2, 2.8, [.1, .095, .09], .7 * hot, { vy: 3 }); if (w.t < w.life * .6) this.fx.sheet('flame', w.x + q(), y + .8, w.z + q(), 1.6 + w.r * .8 * hot, .9, { loop: 1, seed: Math.random() * 24 | 0 }); }
     }
   }
@@ -279,7 +280,7 @@ export class View {
   drawMarks(dt) {
     const K = this.marks, sim = this.sim, T = this.time, BLUE = [.45, .78, 1], RED = [1, .32, .2], GOLD = [1, .8, .4];
     for (const id of this.selected) { const e = sim.get(id); if (!e) { this.selected.delete(id); continue; } const x = this.vis.get(id)?.lx ?? e.x, z = this.vis.get(id)?.lz ?? e.z; K.ring(x, z, e.def.r * 1.12, .2, e.side ? RED : BLUE, .95, 4, T * .6); if (e.path?.length) { const l = e.path[e.path.length - 1]; K.line(x, z, e.path[0][0], e.path[0][1], .16, BLUE, .4, 1); K.ring(l[0], l[1], .8, .2, BLUE, .8); } }
-    if (this.selected.size === 1) { const e = sim.get([...this.selected][0]); if (e?.wp.length) { K.ring(e.x, e.z, sim.reach(e, e.wp[0].w), .22, BLUE, .5, 40); if (e.wp[0].w.min) K.ring(e.x, e.z, e.wp[0].w.min, .18, RED, .45, 20); } }
+    if (this.selected.size === 1) { const e = sim.get([...this.selected][0]); if (e?.wp.length) { K.ring(e.x, e.z, sim.reach(e, e.wp[0].w), .22, e.side ? RED : BLUE, .5, 40); } }
     for (const n of sim.nodes) if (!n.by) { const hot = this.ghost?.kind === 'depot'; K.ring(n.x, n.z, 3.9, hot ? .42 : .2, GOLD, hot ? .7 + .3 * Math.sin(T * 6) : .5, 10, T * .25); }
     this.ground.U.uZone.value.set(sim.m.front, 0, 0, this.showZone = lerp(this.showZone, this.ghost && this.ghost.zone ? .85 : 0, Math.min(1, dt * 8)));
     const g = this.ghost; if (g && g.x !== undefined) {

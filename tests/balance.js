@@ -1,10 +1,12 @@
-// node tests/balance.js [seeds]   Win-rate table for every bot, mission and difficulty.
+// node tests/balance.js [battles each] [difficulty] [players]   How often each simulated player wins each mission.
+// "fresh" buys no upgrades. Everyone else has spent two stars for every mission already won.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { campaign } from './bots.js';
-if (!isMainThread) { const { jobs } = workerData; for (const [s, d, seed] of jobs) parentPort.postMessage([s, d, campaign(s, d, seed).map((r) => [r.win ? 1 : 0, r.stars, r.time, r.wave, r.hq])]); } else {
-  const n = +(process.argv[2] || 4), only = process.argv[3], res = {}, jobs = [];
-  for (let k = 0; k < n; k++) for (const j of [['idle', 'easy'], ['careless', 'easy'], ['careless', 'normal'], ['good', 'easy'], ['good', 'normal'], ['good', 'hard'], ['expert', 'normal'], ['expert', 'hard']]) if ((!only || j.join('/').includes(only)) && !(j[0] === 'idle' && k)) jobs.push([...j, k + 1]);
-  const cpus = 3; let live = cpus;
-  for (let c = 0; c < cpus; c++) new Worker(new URL(import.meta.url), { workerData: { jobs: jobs.filter((_, i) => i % cpus === c) } }).on('message', ([s, d, r]) => { (res[s + '/' + d] ||= []).push(r); }).on('exit', () => { if (--live) return;
-    for (const k of Object.keys(res).sort()) { const R = res[k]; console.log(k.padEnd(16), Array.from({ length: 8 }, (_, i) => { const q = R.map((r) => r[i]), w = q.filter((x) => x[0]).length; return `${Math.round(w / q.length * 100)}%`.padStart(4) + ` ★${(q.reduce((a, x) => a + x[1], 0) / Math.max(1, w)).toFixed(1)} ${(q.reduce((a, x) => a + x[2], 0) / q.length / 60).toFixed(1)}m w${(q.reduce((a, x) => a + x[3], 0) / q.length).toFixed(1)}`; }).join(' | ')); } });
+import { play, shop } from './bots.js';
+import { MISSIONS } from '../src/sim/missions.js';
+if (!isMainThread) { for (const [i, b, s, d] of workerData) { const bot = b.replace('fresh', 'smart'), r = play(i, bot, { difficulty: d, seed: s, upgrades: b === 'fresh' ? {} : shop(i * 2) }); parentPort.postMessage([i, b, r.win ? 1 : 0, r.stars, r.wave, r.time, r.lost, r.hq]); } } else {
+  const n = +(process.argv[2] || 12), diff = process.argv[3] || 'normal', B = (process.argv[4] || 'idle,random,wrong,only:rifle,only:warden,only:rocket,only:heli,fresh,smart,sharp').split(','), jobs = [], R = {};
+  for (let s = 1; s <= n; s++) for (let i = 0; i < MISSIONS.length; i++) for (const b of B) { const k = b.startsWith('only:') && b.slice(5); if (!k || MISSIONS.slice(0, i + 1).some((m) => m.adds.includes(k))) jobs.push([i, b, s, diff]); }
+  const cpus = +(process.env.J || 3); let live = cpus; for (let c = 0; c < cpus; c++) new Worker(new URL(import.meta.url), { workerData: jobs.filter((_, i) => i % cpus === c) }).on('message', ([i, b, ...r]) => { (R[b + i] ||= []).push(r); }).on('exit', () => {
+    if (--live) return; console.log(diff.padEnd(12), MISSIONS.map((_, i) => `mission ${i + 1}`.padEnd(22)).join('')); const avg = (r, k) => r.reduce((a, x) => a + x[k], 0) / r.length;
+    for (const b of B) console.log(b.padEnd(12), MISSIONS.map((_, i) => { const r = R[b + i]; if (!r) return '-'.padEnd(22); const w = r.filter((x) => x[0]); return `${Math.round(avg(r, 0) * 100)}% ★${w.length ? avg(w, 1).toFixed(1) : '-'} ${(avg(r, 3) / 60).toFixed(1)}m l${avg(r, 4).toFixed(0)} b${Math.round(avg(r, 5) * 100)}`.padEnd(22); }).join('')); });
 }

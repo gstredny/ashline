@@ -1,9 +1,10 @@
 """Shrinks and packs the art into a few files the game loads. python pack.py <art dir> <src dir> <assets dir>
-A pack is: 4-byte header length, JSON header {name: [offset, length]}, then the files."""
+A pack is: 4-byte header length, JSON header {name: [offset, length]}, then the files.
+python pack.py add <art dir> <assets dir> name...   puts a few newly built vehicles into the army pack that is already there."""
 import sys, os, json, struct, io, glob
 import numpy as np
 from PIL import Image
-ART, SRC, OUT = sys.argv[1:4]
+ADD = sys.argv[1] == 'add'; ART, SRC, OUT = (sys.argv[2], None, sys.argv[3]) if ADD else sys.argv[1:4]
 Image.MAX_IMAGE_PIXELS = None
 def webp(im, q): b = io.BytesIO(); im.save(b, 'WEBP', quality=q, method=6, alpha_quality=85, exact=True); return b.getvalue()
 def img(p, s, q, mode='RGB'): return webp(Image.open(p).convert(mode).resize(s if isinstance(s, tuple) else (s, s), Image.LANCZOS), q)
@@ -22,6 +23,11 @@ def model(F, d, n, c, s):
     if find('orm'): F[n + '.o'] = img(find('orm'), s, 76)
 BIG = {'colossus': (1024, 512), 'command': (1024, 512), 'goliath': (1024, 512)}
 SMALL = {'mine': (128, 64), 'wasp': (256, 128), 'falcon': (512, 256), 'barricade': (512, 256), 'rifle': (512, 256), 'rocket': (512, 256), 'conscript': (512, 256), 'breaker': (512, 256)}
+def icon(n): Image.open(f'{ART}/out/{n}_icon.png').convert('RGBA').resize((240, 168), Image.LANCZOS).save(f'{OUT}/icons/{n}.webp', quality=84, method=6)
+if ADD:
+    b = open(f'{OUT}/army.bin', 'rb').read(); n = struct.unpack('<I', b[:4])[0]; F = {k: b[4 + n + o:4 + n + o + l] for k, (o, l) in json.loads(b[4:4 + n]).items()}
+    for k in sys.argv[4:]: model(F, f'{ART}/out', k, *BIG.get(k, SMALL.get(k, (1024, 512)))); icon(k)
+    pack('army', F); sys.exit()
 army = [os.path.basename(f)[:-5] for f in sorted(glob.glob(f'{ART}/out/*.json'))]
 F = {}
 for n in army: model(F, f'{ART}/out', n, *BIG.get(n, SMALL.get(n, (1024, 512))))
@@ -80,6 +86,5 @@ for k, v in G.items():
         F[f'{i}.n'] = webp(Image.fromarray(nn), 86)
     pack('ground-' + k, F)
 os.makedirs(f'{OUT}/icons', exist_ok=True)
-for n in army:
-    im = Image.open(f'{ART}/out/{n}_icon.png').convert('RGBA'); im.resize((240, 168), Image.LANCZOS).save(f'{OUT}/icons/{n}.webp', quality=84, method=6)
+for n in army: icon(n)
 print('icons', sum(os.path.getsize(f) for f in glob.glob(f'{OUT}/icons/*')) // 1024, 'KB')

@@ -1,11 +1,11 @@
 // Title, campaign map, armory, generals, settings.
 import { MISSIONS, unlocked } from '../sim/missions.js';
-import { UNITS, POWERS, GENERALS, UPGRADES, UPGRADE_COST, DIFFICULTY } from '../sim/data.js';
+import { UNITS, POWERS, GENERALS, UPGRADES, UPGRADE_COST, DIFFICULTY, TROOPS, TWIN, BEATS, beatenBy } from '../sim/data.js';
 import { fbm } from '../sim/terrain.js';
 import { icon } from './icons.js';
 
 const PLACE = [[13, 66], [24, 42], [36, 22], [45, 52], [57, 30], [66, 62], [78, 38], [89, 56]];
-const DIFF = { easy: 'Fewer, weaker enemies and more money. Good for kids.', normal: 'Tuned for someone who knows these games. Sloppy play loses mission 2.', hard: 'More of everything, hitting harder. Bring upgrades.' };
+const DIFF = { easy: 'Fewer, weaker enemies and more money. Good for kids.', normal: 'Pick the right thing against theirs, or lose.', hard: 'More of them, hitting harder. Bring upgrades.' };
 const stars = (n, of = 3) => Array.from({ length: of }, (_, i) => icon('star', i < n ? 'full' : 'none')).join('');
 
 export class Menu {
@@ -15,25 +15,25 @@ export class Menu {
   note(t) { const n = document.createElement('p'); n.className = 'note'; n.textContent = t; this.el.append(n); setTimeout(() => n.remove(), 5000); }
   draw() {
     const S = this.app.store, p = this.page; if (p === 'title') return this.title();
-    const tabs = [['map', 'Campaign'], ['armory', 'Armory'], ['generals', 'Generals'], ['settings', 'Settings']];
+    const tabs = [['map', 'Missions'], ...(S.wins ? [['armory', 'Upgrades']] : []), ...(S.wins > 2 ? [['generals', 'Generals']] : []), ['settings', 'Settings']];
     const body = { map: () => this.map(), armory: () => this.armory(), generals: () => this.generals(), settings: () => this.settings() }[p]();
     this.el.className = 'menu desk ' + p; this.el.innerHTML = `<nav><button class="home" data-go="title" aria-label="Title screen">Ashline</button>${tabs.map(([k, n]) => `<button data-go="${k}" ${k === p ? 'class="on" aria-current="page"' : ''}>${n}${k === 'armory' && S.free > 0 ? `<em>${S.free}</em>` : ''}</button>`).join('')}</nav><main>${body}</main>`;
     if (p === 'map') this.chart();
   }
   title() {
     const S = this.app.store, w = S.wins; this.el.className = 'menu title';
-    this.el.innerHTML = `<div class="hero"></div><div class="lead"><h1>Ashline</h1><p>${w >= 8 ? 'The Legion is broken. Hard is still there if you want it.' : w ? `Mission ${w + 1}: ${MISSIONS[w].name}, ${MISSIONS[w].place}.` : 'The Karn Legion is coming down every road. Hold the line.'}</p><div class="row"><button class="go" data-go="map">${w ? 'Continue' : 'Start campaign'}</button></div>
+    this.el.innerHTML = `<div class="hero"></div><div class="lead"><h1>Ashline</h1><p>${w >= 8 ? 'The Legion is broken. Hard is still there if you want it.' : w ? `Mission ${w + 1}: ${MISSIONS[w].name}, ${MISSIONS[w].place}.` : 'They are coming for your base. Add troops and stop them.'}</p><div class="row"><button class="go" data-go="map">${w ? 'Continue' : 'Start'}</button></div>
 <div class="diffs" role="radiogroup" aria-label="Difficulty">${Object.entries(DIFFICULTY).map(([k, d]) => `<button role="radio" aria-checked="${k === S.d.difficulty}" data-diff="${k}" class="${k === S.d.difficulty ? 'on' : ''}">${d.name}</button>`).join('')}</div><small class="dn">${DIFF[S.d.difficulty]}</small><small class="net" id="net"></small></div>`; this.offline();
   }
   /** Tells the player when the game no longer needs a signal. */
   offline() { const n = document.getElementById('net'), o = this.app.offline; if (n) n.textContent = o === 'ready' ? 'Ready to play with no signal.' : o === 'saving' ? 'Saving the game to this phone, so it plays with no signal.' : ''; }
   map() {
-    const S = this.app.store, i = this.sel, m = MISSIONS[i], u = unlocked(i), open = S.open(i), foes = [...new Set(m.waves.flat().map((w) => w[0]))], b = S.d.best[m.id], met = new Set(MISSIONS.slice(0, i).flatMap((q) => q.waves.flat().map((w) => w[0]))), fresh = foes.filter((k) => !met.has(k)), old = foes.filter((k) => met.has(k)), row = (k) => `<span><img src="assets/icons/${k}.webp" alt=""><b>${UNITS[k].name}</b><small>${UNITS[k].note}</small></span>`;
+    const S = this.app.store, i = this.sel, m = MISSIONS[i], open = S.open(i), b = S.d.best[m.id], kinds = unlocked(i).kinds, pics = (l, foe) => l.map((k) => `<img src="assets/icons/${foe ? TWIN[k][0] : k}.webp" alt="${UNITS[k].name}" title="${UNITS[k].name}">`).join(''), rule = (t, l, foe) => { l = l.filter((k) => kinds.includes(k)); return l.length ? `<p class="rule">${t} ${pics(l, foe)}</p>` : ''; };
     return `<div class="chart"><canvas id="chart" width="1200" height="760"></canvas><svg viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="${PLACE.map((p) => p.join(',')).join(' ')}"/></svg>${MISSIONS.map((q, k) => `<button class="pin ${k === i ? 'on' : ''} ${S.open(k) ? '' : 'shut'} ${S.won(k) ? 'won' : ''}" style="left:${PLACE[k][0]}%;top:${PLACE[k][1]}%" data-m="${k}" aria-label="Mission ${k + 1}, ${q.name}"><b>${S.open(k) ? k + 1 : icon('lock')}</b><span>${q.name}</span><i>${S.won(k) ? stars(S.stars(q.id)) : ''}</i></button>`).join('')}</div>
-<aside><div class="scroll"><h2>${m.name}</h2><p class="where">${m.place} · ${m.waves.length} waves${b ? ` · won on ${DIFFICULTY[b.diff || 'normal'].name}` : ''}</p><p>${m.brief}</p>
-${m.adds.length || m.power ? `<h3>New for you</h3><div class="chips">${m.adds.map((k) => `<span><img src="assets/icons/${k}.webp" alt=""><b>${UNITS[k].name}</b><small>${UNITS[k].blurb}</small></span>`).join('')}${m.power ? `<span class="p">${icon(m.power)}<b>${POWERS[m.power].name}</b><small>${POWERS[m.power].blurb}</small></span>` : ''}</div>` : ''}
-${fresh.length ? `<h3>New threat</h3><div class="chips">${fresh.map(row).join('')}</div>` : ''}${old.length ? `<h3>Also expect</h3><div class="foes">${old.map((k) => `<img src="assets/icons/${k}.webp" alt="${UNITS[k].name}" title="${UNITS[k].name}">`).join('')}</div>` : ''}<div></div></div>
-<div class="foot"><div class="diffs small">${Object.entries(DIFFICULTY).map(([k, d]) => `<button data-diff="${k}" class="${k === S.d.difficulty ? 'on' : ''}">${d.name}</button>`).join('')}</div><button class="go" data-play="${i}" ${open ? '' : 'disabled'}>${open ? 'Deploy' : `Win ${MISSIONS[i - 1].name} first`}</button></div></aside>`;
+<aside><div class="scroll"><h2>${m.name}</h2><p class="where">${m.place}${b ? ` · won on ${DIFFICULTY[b.diff || 'normal'].name}` : ''}</p><p class="goal">Defend your base. Beat ${m.waves.length} attacks.</p>
+${m.adds.map((k) => `<h3>${i ? 'New for both sides' : 'You have'}</h3><div class="chips"><span><img src="assets/icons/${k}.webp" alt=""><b>${UNITS[k].name}</b><small>${UNITS[k].blurb}</small></span></div><div class="rules">${rule('Beats', BEATS[k], true)}${rule('Loses to', beatenBy(k), true)}</div>`).join('')}
+${i ? `<h3>Both sides have</h3><div class="foes">${pics(TROOPS.filter((k) => kinds.includes(k)))}</div>` : ''}${i === 3 ? '<h3>Also new</h3><p>Your general joins you, with a power you can use again and again.</p>' : ''}<p>${m.brief}</p></div>
+<div class="foot"><div class="diffs small">${Object.entries(DIFFICULTY).map(([k, d]) => `<button data-diff="${k}" class="${k === S.d.difficulty ? 'on' : ''}">${d.name}</button>`).join('')}</div><button class="go" data-play="${i}" ${open ? '' : 'disabled'}>${open ? 'Play' : `Win ${MISSIONS[i - 1].name} first`}</button></div></aside>`;
   }
   /** Staff map: contour lines from the same noise the battlefields use. */
   chart() {
@@ -46,7 +46,7 @@ ${fresh.length ? `<h3>New threat</h3><div class="chips">${fresh.map(row).join(''
     this.paper = document.createElement('canvas'); this.paper.width = w; this.paper.height = h; this.paper.getContext('2d').drawImage(c, 0, 0);
   }
   armory() {
-    const S = this.app.store; return `<header><h2>Armory</h2><p>${icon('star', 'full')}<b>${S.free}</b> to spend of ${S.earned} earned. Reset any time, free.</p><button data-act="respec" ${S.spent ? '' : 'disabled'}>Reset all</button></header><div class="ups scroll">${Object.entries(UPGRADES).map(([k, u]) => { const l = S.d.up[k] || 0, c = UPGRADE_COST[l], can = l < 3 && c <= S.free; return `<div class="up"><div><b>${u.name}</b><small>${l ? u.effect[l - 1] : 'Not bought'}</small>${l < 3 ? `<small class="n">Next: ${u.effect[l]}</small>` : ''}</div><span class="pips">${[0, 1, 2].map((i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span><button data-buy="${k}" ${can ? '' : 'disabled'}>${l < 3 ? `${icon('star', 'full')}${c}` : 'Done'}</button></div>`; }).join('')}</div>`;
+    const S = this.app.store; return `<header><h2>Upgrades</h2><p>${icon('star', 'full')}<b>${S.free}</b> to spend of ${S.earned} earned. Reset any time, free.</p><button data-act="respec" ${S.spent ? '' : 'disabled'}>Reset all</button></header><div class="ups scroll">${Object.entries(UPGRADES).map(([k, u]) => { const l = S.d.up[k] || 0, c = UPGRADE_COST[l], can = l < 3 && c <= S.free; return `<div class="up"><div><b>${u.name}</b><small>${l ? u.effect[l - 1] : 'Not bought'}</small>${l < 3 ? `<small class="n">Next: ${u.effect[l]}</small>` : ''}</div><span class="pips">${[0, 1, 2].map((i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span><button data-buy="${k}" ${can ? '' : 'disabled'}>${l < 3 ? `${icon('star', 'full')}${c}` : 'Done'}</button></div>`; }).join('')}</div>`;
   }
   generals() {
     const S = this.app.store; return `<header><h2>Generals</h2><p>One leads each battle. Each brings a perk and a power of their own.</p></header><div class="gens">${Object.entries(GENERALS).map(([k, q]) => { const open = S.wins >= q.unlock, on = S.d.general === k; return `<button class="gen ${on ? 'on' : ''}" data-gen="${k}" ${open ? '' : 'disabled'}>${this.badge(k)}<b>${q.name}</b><small class="r">${q.role}</small><span>${q.perk}</span><span class="p">${icon(q.power)}<em>${POWERS[q.power].name}.</em> ${POWERS[q.power].blurb}</span><u>${on ? 'In command' : open ? 'Put in command' : `Win ${q.unlock} missions to unlock`}</u></button>`; }).join('')}</div>`;

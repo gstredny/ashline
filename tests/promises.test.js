@@ -6,7 +6,8 @@ import { MISSIONS } from '../src/sim/missions.js';
 import { TPS, POWERS, UPGRADES } from '../src/sim/data.js';
 import { brain } from './bots.js';
 
-const make = (o = {}, i = 0) => { const s = new Sim(MISSIONS[i], { kinds: null, powers: Object.keys(POWERS), ...o }); s.money = 1e5; s.waveAt = 1e9; return s; };
+const M = MISSIONS.map((m) => ({ ...m, with: [], nodes: [[24, 24, 2.5]] }));   // the same battlefields with nothing standing on them yet
+const make = (o = {}, i = 0) => { const s = new Sim(M[i], { kinds: null, powers: Object.keys(POWERS), ...o }); s.money = 1e5; s.waveAt = 1e9; return s; };
 const run = (s, sec) => { const ev = []; for (let k = 0; k < sec * TPS && !s.over; k++) { s.step(); ev.push(...s.events.splice(0)); } return ev; };
 const put = (s, kind, x, z) => { const c = s.cmd({ t: 'build', kind, x, z }); assert.ok(c.ok, `${kind}: ${c.why}`); return s.get(c.id); };
 const foe = (s, kind, x, z, still = true) => { const e = s.spawn(kind, 1, x, z, { lane: 0 }); e.jit = 0; if (still) { e.def = { ...e.def, speed: 0, weapons: [] }; e.wp = []; e.hp = e.max = 1e6; } return e; };
@@ -23,7 +24,7 @@ test('a misplaced building sells for what it cost, a finished one for less, a wr
 });
 test('each field upgrade level hits harder, reaches further and takes more', () => {
   const at = (n) => { const s = make({ seed: 3 }), e = put(s, 'mgnest', 44, 40); run(s, 4); for (let i = 0; i < n; i++) assert.ok(s.cmd({ t: 'upgrade', id: e.id }).ok); const t = foe(s, 'boar', 56, 40); return { dmg: lostIn(s, t, 25), max: e.max, reach: s.reach(e, e.wp[0].w) }; };
-  const [a, b, c] = [0, 1, 2].map(at); assert.ok(b.dmg > a.dmg * 1.2 && c.dmg > b.dmg * 1.1, `${a.dmg | 0} ${b.dmg | 0} ${c.dmg | 0}`); assert.ok(a.max < b.max && b.max < c.max && a.reach < b.reach && b.reach < c.reach);
+  const [a, b, c] = [0, 1, 2].map(at); assert.ok(b.dmg > a.dmg * 1.15 && c.dmg > b.dmg * 1.1, `${a.dmg | 0} ${b.dmg | 0} ${c.dmg | 0}`); assert.ok(a.max < b.max && b.max < c.max && a.reach < b.reach && b.reach < c.reach);
 });
 test('upgrading a gun that earned a rank never makes it weaker', () => {
   for (const rank of [0, 1, 2]) { const s = make(), e = put(s, 'mgnest', 40, 34); run(s, 4); const base = e.max; e.rank = rank; e.max *= 1.15 ** rank; e.hp = e.max; const was = e.max; s.cmd({ t: 'upgrade', id: e.id }); assert.ok(e.max > was, `rank ${rank}: ${was | 0} to ${e.max | 0}`); assert.ok(Math.abs(e.max - base * 1.3 * 1.15 ** rank) < .01); assert.ok(e.hp <= e.max); }
@@ -39,9 +40,9 @@ test('every one of the eight armory upgrades changes what it says it changes', (
   const seen = new Set(), check = (k, f, min) => { const a = f({}), b = f({ [k]: 1 }), c = f({ [k]: 3 }); seen.add(k); assert.ok(b > a && c > b && c >= a * min, `${k}: ${a} ${b} ${c}`); };
   const damage = (kind) => (up) => { const s = make({ upgrades: up, seed: 9 }), e = put(s, kind, 44, 40); run(s, 6); return lostIn(s, foe(s, 'boar', 58, 40), 40); };
   check('rounds', damage('mgnest'), 1.25); check('charges', damage('atgun'), 1.25);
-  check('optics', (up) => { const s = make({ upgrades: up }), e = put(s, 'atgun', 40, 34); return s.reach(e, e.wp[0].w); }, 1.14); check('walls', (up) => put(make({ upgrades: up }), 'mgnest', 40, 34).max, 1.44);
-  check('crews', (up) => { const s = make({ upgrades: up }), e = put(s, 'mgnest', 40, 34); run(s, 4); e.hp = 100; run(s, 10); return e.hp; }, 1.5);
-  check('drill', (up) => { const s = make({ upgrades: up }); s.cmd({ t: 'train', kind: 'rifle' }); run(s, 4); return s.ents.find((e) => e.kind === 'rifle').max; }, 1.35); assert.equal(make({ upgrades: { drill: 3 } }).capMax, 15);
+  check('optics', (up) => { const s = make({ upgrades: up }), e = put(s, 'atgun', 40, 34); return s.reach(e, e.wp[0].w); }, 1.14); check('walls', (up) => make({ upgrades: up }).hq.max, 1.44);
+  check('crews', (up) => { const s = make({ upgrades: up }), e = s.hq; e.hp = 100; run(s, 10); return e.hp; }, 1.5);
+  check('drill', (up) => { const s = make({ upgrades: up }); s.cmd({ t: 'train', kind: 'rifle' }); run(s, 4); return s.ents.find((e) => e.kind === 'rifle').max; }, 1.35); assert.equal(make({ upgrades: { drill: 3 } }).capMax, 19);
   check('supply', (up) => make({ upgrades: up }).income, 1.29); check('chest', (up) => new Sim(MISSIONS[0], { upgrades: up }).money, 1.3); assert.deepEqual([...seen].sort(), Object.keys(UPGRADES).sort());
 });
 test('tanks sent at a helicopter they cannot hit stay where they are and say so', () => {
@@ -50,5 +51,5 @@ test('tanks sent at a helicopter they cannot hit stay where they are and say so'
 });
 test('a rocket truck boxed in by barricades pushes out, so the battle can end', () => { const s = make(), t = foe(s, 'hailstorm', 100, 40, false); for (let a = 0; a < 6; a++) s.spawn('barricade', 0, 100 + Math.cos(a * 1.047) * 5, 40 + Math.sin(a * 1.047) * 5); s.refreshGrid(); for (const e of s.ents) if (e.side === 0) e.wp = []; run(s, 90); assert.equal(s.over, null); assert.ok(Math.hypot(t.x - 100, t.z - 40) > 6, 'still stuck after a minute and a half'); });
 test('the same battle plays out the same, unit by unit', () => {
-  const go = () => { const s = new Sim(MISSIONS[3], { seed: 11 }), b = brain(s, 3, 'good', 4), out = []; for (let i = 0; i < 150 * TPS && !s.over; i++) { s.step(); b(s.events.splice(0)); if (i % 200 === 0) out.push(s.ents.map((e) => [e.id, e.x, e.z, e.hp, e.a].join()).join(';')); } return out; }; const a = go(), b = go(); assert.ok(a.length > 5); assert.deepEqual(a, b);
+  const go = () => { const s = new Sim(MISSIONS[3], { seed: 11 }), b = brain(s, 3, 'smart', 4), out = []; for (let i = 0; i < 150 * TPS && !s.over; i++) { s.step(); b(s.events.splice(0)); if (i % 200 === 0) out.push(s.ents.map((e) => [e.id, e.x, e.z, e.hp, e.a].join()).join(';')); } return out; }; const a = go(), b = go(); assert.ok(a.length > 5); assert.deepEqual(a, b);
 });

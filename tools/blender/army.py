@@ -90,8 +90,8 @@ def warden():
     return m
 
 
-def lynx():
-    m = Model('lynx', 'blue')
+def lynx(name='lynx', side='blue'):
+    m = Model(name, side)
     L, W = 6.4, 3.3
     h = L / 2
     m.side_profile([(-h, .5), (h - 1.1, .5), (h, .95), (h - .35, 1.25), (h - 2.0, 1.95), (-h, 1.95)], W - 1.1, bev=.04)
@@ -215,8 +215,8 @@ def boar():        # medium tank
     return m
 
 
-def mammoth():     # heavy tank, twin guns
-    m = Model('mammoth', 'red', camo_scale=.45)
+def mammoth(name='mammoth', side='red'):     # heavy tank, twin guns
+    m = Model(name, side, camo_scale=.45)
     L, W = 8.4, 4.4
     h, z = hull(m, L, W, 1.2, gc=.5, glacis=1.25)
     deck_details(m, h, W, z)
@@ -250,8 +250,8 @@ def mammoth():     # heavy tank, twin guns
     return m
 
 
-def hailstorm():   # rocket artillery truck
-    m = Model('hailstorm', 'red', camo_scale=.6)
+def hailstorm(name='hailstorm', side='red'):   # rocket artillery truck
+    m = Model(name, side, camo_scale=.6)
     m.box((6.6, 1.0, .32), (-.3, 0, .95), bev=.03, mat='dark')
     for s in (1, -1):
         for x in (2.15, -1.25, -2.5):
@@ -284,8 +284,8 @@ def hailstorm():   # rocket artillery truck
     return m
 
 
-def vulture():     # attack helicopter
-    m = Model('vulture', 'red', mud=.0, camo_scale=.5)
+def vulture(name='vulture', side='red'):     # attack helicopter
+    m = Model(name, side, mud=.0, camo_scale=.5)
     m.side_profile([(3.7, .95), (4.0, 1.25), (3.55, 1.6), (2.7, 1.95), (1.8, 2.45), (.6, 2.7), (-1.6, 2.65), (-2.6, 2.1), (-2.5, 1.45), (-1.2, .75), (2.6, .6)], 1.5, bev=.12, wtop=1.15, zsplit=1.8)
     m.side_profile([(3.35, 1.68), (2.72, 2.0), (2.2, 2.35), (2.1, 1.9), (3.2, 1.55)], .92, bev=.05, mat='glass')
     m.side_profile([(1.95, 2.42), (1.25, 2.85), (.5, 2.86), (.4, 2.4)], .95, bev=.05, mat='glass')
@@ -688,7 +688,13 @@ rifle = lambda: _soldier('rifle', 'blue', 'rifle')
 rocket = lambda: _soldier('rocket', 'blue', 'rocket')
 conscript = lambda: _soldier('conscript', 'red', 'rifle')
 breaker = lambda: _soldier('breaker', 'red', 'rocket')
+# the same machine in the other side's paint: both armies field the same things
+heli = lambda: vulture('heli', 'blue')
+truck = lambda: hailstorm('truck', 'blue')
+heavy = lambda: mammoth('heavy', 'blue')
+flak = lambda: lynx('flak', 'red')
 
 ALL = dict(warden=warden, lynx=lynx, raider=raider, jackal=jackal, boar=boar, mammoth=mammoth, hailstorm=hailstorm, vulture=vulture, wasp=wasp,
            goliath=goliath, colossus=colossus, mgnest=mgnest, atgun=atgun, howitzer=howitzer, sam=sam, rail=rail, barricade=barricade, mine=mine,
-           depot=depot, command=command, falcon=falcon, rifle=rifle, rocket=rocket, conscript=conscript, breaker=breaker)
+           depot=depot, command=command, falcon=falcon, rifle=rifle, rocket=rocket, conscript=conscript, breaker=breaker,
+           heli=heli, truck=truck, heavy=heavy, flak=flak)

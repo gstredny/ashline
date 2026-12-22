@@ -8,7 +8,7 @@ import { Menu } from './ui/menu.js';
 import { Sound } from './audio.js';
 import { store } from './save.js';
 
-const $ = (i) => document.getElementById(i), TOTAL = 12.7e6;
+const $ = (i) => document.getElementById(i), TOTAL = 14.5e6;
 // On a computer running the source, files must not come from a saved copy. Add ?sw to the address to test offline play there.
 const SW = 'serviceWorker' in navigator && window.top === window && location.protocol.startsWith('http') && (!/^(localhost|127\.|\[::1)/.test(location.hostname) || /[?&]sw\b/.test(location.search)) ? navigator.serviceWorker : null;
 
@@ -64,7 +64,7 @@ class App {
   }
   async ground(theme) { if (!this.grounds.has(theme)) { this.grounds.clear(); this.grounds.set(theme, new Pack(await fetchBytes(`assets/ground-${theme}.bin`))); } return this.grounds.get(theme); }
   async play(i) {
-    if (this.starting || !MISSIONS[i]) return; this.starting = true; this.relight = false; const m = MISSIONS[i]; this.leave(); this.menus.hide(); const L = $('load'); L.hidden = false; L.className = 'load mission'; L.innerHTML = `<h1>${m.name}</h1><p>${m.place}</p><p class="tip">${m.tip}</p>`;
+    if (this.starting || !MISSIONS[i]) return; this.starting = true; this.relight = false; const m = MISSIONS[i]; this.leave(); this.menus.hide(); const L = $('load'); L.hidden = false; L.className = 'load mission'; L.innerHTML = `<h1>${m.name}</h1><p>Defend your base</p><p class="tip">${m.tip}</p>`;
     try { const g = await this.ground(m.theme); await new Promise((r) => setTimeout(r, 30)); const b = this.battle = new Battle(this, m, i); await b.start(g); if (this.relight) b.view.restore(); b.ready = true; this.quality.n = 0; L.hidden = true; this.canvas.classList.add('on'); }
     catch (e) { console.error(e); this.leave(); this.menu(i); this.menus.note('The mission did not load. Check your connection and try again.'); L.hidden = true; }
     this.starting = false;

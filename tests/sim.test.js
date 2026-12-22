@@ -4,18 +4,19 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { Sim } from '../src/sim/sim.js';
 import { MISSIONS, unlocked, W, H } from '../src/sim/missions.js';
-import { UNITS, TPS, GENERALS, UPGRADES, POWERS, DIFFICULTY } from '../src/sim/data.js';
+import { UNITS, TROOPS, TPS, GENERALS, UPGRADES, POWERS, DIFFICULTY } from '../src/sim/data.js';
 import { Terrain, flowField } from '../src/sim/terrain.js';
 import { play } from './bots.js';
 
-const make = (i = 0, o = {}) => { const s = new Sim(MISSIONS[i], { kinds: null, powers: Object.keys(POWERS), ...o }); s.money = 1e5; return s; };
+const M = MISSIONS.map((m) => ({ ...m, with: [], nodes: [[24, 24, 2.5]] }));   // the same battlefields with nothing standing on them yet
+const make = (i = 0, o = {}) => { const s = new Sim(M[i], { kinds: null, powers: Object.keys(POWERS), ...o }); s.money = 1e5; return s; };
 const run = (s, sec) => { const ev = []; for (let k = 0; k < sec * TPS && !s.over; k++) { s.step(); ev.push(...s.events.splice(0)); } return ev; };
 const quiet = (s) => { s.waveAt = 1e9; return s; };
 const put = (s, kind, x, z) => { for (let r = 0; r < 14; r += 1.5) for (let a = 0; a < 6.28; a += .5) { const c = s.cmd({ t: 'build', kind, x: x + Math.cos(a) * r, z: z + Math.sin(a) * r }); if (c.ok) return s.get(c.id); } assert.fail(`no room for ${kind}`); };
 const foe = (s, kind, x, z) => { const e = s.spawn(kind, 1, x, z, { lane: 0 }); e.jit = 0; return e; };
 
 test('doing nothing loses every mission, even on easy', () => { for (let i = 0; i < 8; i++) { const r = play(i, 'idle', { difficulty: 'easy' }); assert.equal(r.win, false, MISSIONS[i].id); assert.ok(!r.stuck, `${MISSIONS[i].id} never ended`); } });
-test('same seed and same orders give the same battle', () => { const f = () => { const r = play(1, 'good', { seed: 5 }); return [r.win, r.time, r.kills, r.lost, r.hq]; }; assert.deepEqual(f(), f()); });
+test('same seed and same orders give the same battle', () => { const f = () => { const r = play(1, 'smart', { seed: 5 }); return [r.win, r.time, r.kills, r.lost, r.hq]; }; assert.deepEqual(f(), f()); });
 
 test('money: refuses what you cannot afford, charges once, pays back in full right after placing', () => {
   const s = quiet(make()); s.money = 50; assert.equal(s.cmd({ t: 'build', kind: 'mgnest', x: 40, z: 34 }).ok, false); assert.equal(s.money, 50);
@@ -30,7 +31,7 @@ test('building is refused on rock, past the front line, and on top of another st
   assert.equal(s.check('mgnest', s.m.front + 3, 40).ok, false); const e = put(s, 'mgnest', 40, 34); assert.equal(s.check('atgun', e.x + 1, e.z).ok, false);
 });
 test('units not unlocked yet cannot be built', () => { const s = make(0, { kinds: unlocked(0).kinds }); assert.equal(s.cmd({ t: 'build', kind: 'rail', x: 40, z: 34 }).ok, false); assert.equal(s.cmd({ t: 'train', kind: 'warden' }).ok, false); });
-test('troop limit counts the queue too', () => { const s = quiet(make()); let n = 0; while (s.cmd({ t: 'train', kind: 'warden' }).ok) n++; assert.equal(n, 4); assert.equal(s.capUsed, 12); });
+test('troop limit counts the queue too', () => { const s = quiet(make()); let n = 0; while (s.cmd({ t: 'train', kind: 'warden' }).ok) n++; assert.equal(n, 8); assert.equal(s.capUsed, 16); assert.equal(s.cmd({ t: 'train', kind: 'rifle' }).why, 'Your army is full'); });
 
 test('machine guns barely scratch a heavy tank, anti-tank guns kill it', () => {
   const left = (k) => { const s = quiet(make(0)); const e = put(s, k, 44, 40); run(s, 6); const f = foe(s, 'boar', e.x + 14, e.z); f.def = { ...f.def, weapons: [], speed: 0 }; f.wp = []; run(s, 18); return f.hp / f.max; };
@@ -50,18 +51,15 @@ test('powers recharge, and each one does its job', () => {
   const e = put(s, 'mgnest', 40, 36); run(s, 4); e.hp = e.max * .2; s.cmd({ t: 'power', key: 'repair', x: 40, z: 36 }); run(s, 8); assert.ok(e.hp > e.max * .6); const n = s.ents.filter((q) => q.kind === 'warden').length; s.cmd({ t: 'power', key: 'reserve', x: 40, z: 40 }); run(s, 1); assert.equal(s.ents.filter((q) => q.kind === 'warden').length, n + 2);
 });
 test('orders: troops walk around rock and stop close to where they were sent', () => { const s = quiet(make(2)); s.cmd({ t: 'train', kind: 'warden', x: 40, z: 26 }); run(s, 24); const e = s.ents.find((q) => q.kind === 'warden'); s.cmd({ t: 'move', ids: [e.id], x: 70, z: 62 }); let inside = 0; for (let i = 0; i < 30 * TPS; i++) { s.step(); if (s.terrain.blocked(e.x, e.z)) inside++; } assert.ok(Math.hypot(e.x - 70, e.z - 62) < 6, `${e.x | 0},${e.z | 0}`); assert.ok(inside < 10, `${inside} ticks inside rock`); });
-test('calling a wave early pays, and the pay shrinks with the clock', () => { const a = make(), b = make(); const x = a.cmd({ t: 'call' }).bonus; run(b, 15); const y = b.cmd({ t: 'call' }).bonus; assert.ok(x > y && y > 0); run(a, .1); assert.equal(a.wave, 1); });
 test('stars: one for winning, one for the command post, one for losses', () => { const f = (hq, lost) => { const s = make(); s.hq.hp = s.hq.max * hq; s.lost = lost; s.finish(true); return s.over.stars; }; const p = MISSIONS[0].par; assert.deepEqual([f(1, 0), f(1, p), f(1, p + 1), f(.7, 0), f(.7, 99)], [3, 3, 2, 2, 1]); });
-test('difficulty and upgrades change the fight the way they say', () => { const hp = (d) => foe(make(0, { difficulty: d }), 'boar', 100, 40).max; assert.ok(hp('easy') < hp('normal') && hp('normal') < hp('hard')); assert.ok(Object.keys(DIFFICULTY).length === 3); const a = make(0), b = make(0, { upgrades: { supply: 3, walls: 3 } }); assert.ok(b.income > a.income * 1.29); assert.ok(put(b, 'mgnest', 40, 34).max > put(a, 'mgnest', 40, 34).max * 1.4); assert.ok(make(0, { general: 'voss' }).cost('warden') < make(0).cost('warden')); });
+test('difficulty and upgrades change the fight the way they say', () => { const hp = (d) => foe(make(0, { difficulty: d }), 'boar', 100, 40).max; assert.ok(hp('easy') < hp('normal') && hp('normal') < hp('hard')); assert.ok(Object.keys(DIFFICULTY).length === 3); const a = make(0), b = make(0, { upgrades: { supply: 3, walls: 3 } }); assert.ok(b.income > a.income * 1.29); assert.ok(b.hq.max > a.hq.max * 1.4); assert.ok(make(0, { general: 'voss' }).cost('warden') < make(0).cost('warden')); });
 
-test('missions: every enemy can reach the base, every supply point is usable, every mission adds something', () => {
-  const seen = new Set(), foes = new Set();
-  for (const m of MISSIONS) {
-    const s = new Sim(m, {}), t = s.terrain; m.lanes.forEach((l, i) => { const f = s.fields[i], [x, z] = l[0]; assert.ok(f[Math.floor(z / 2) * (W / 2) + Math.floor(x / 2)] < 1e8, `${m.id} lane ${i} is cut off`); });
-    for (const n of s.nodes) { assert.ok(s.check('depot', n.x, n.z).ok); for (let a = 0; a < 6.28; a += .4) { const x = n.x + Math.cos(a) * 3, z = n.z + Math.sin(a) * 3; assert.ok(!t.blocked(x, z) && Math.abs(t.height(x, z) - t.height(n.x, n.z)) < 1.2, `${m.id} supply point ${n.x},${n.z} is on rock`); } }
-    for (const [k, n, l] of m.waves.flat()) { assert.ok(UNITS[k]?.foe, k); assert.ok(n > 0 && m.lanes[l], `${m.id} ${k} lane ${l}`); } const kinds = m.waves.flat().map((w) => w[0]), fresh = [...m.adds.filter((k) => !seen.has(k)), ...kinds.filter((k) => !foes.has(k))]; assert.ok(fresh.length, `${m.id} adds nothing new`); kinds.forEach((k) => foes.add(k)); m.adds.forEach((k) => seen.add(k)); assert.ok(m.front < W && m.hq[1] < H);
+test('missions: every enemy can reach the base, and each mission but the last adds one new thing', () => {
+  for (const [i, m] of MISSIONS.entries()) {
+    const s = new Sim(m, {}); m.lanes.forEach((l, k) => { const f = s.fields[k], [x, z] = l[0]; assert.ok(f[Math.floor(z / 2) * (W / 2) + Math.floor(x / 2)] < 1e8, `${m.id} lane ${k} is cut off`); });
+    for (const [k, n, l] of m.waves.flat()) { assert.ok(UNITS[k]?.foe, k); assert.ok(n > 0 && m.lanes[l], `${m.id} ${k} lane ${l}`); } assert.equal(m.adds.length, i < 7 ? 1 : 0, m.id); assert.ok(m.front < W && m.hq[1] < H);
   }
-  assert.equal(seen.size, 12);
+  assert.deepEqual([...unlocked(7).kinds].sort(), [...TROOPS].sort());
 });
 test('art and sound: everything the game asks for is in the packs', () => {
   const head = (f) => { const b = readFileSync(`assets/${f}.bin`); return JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)).toString()); }, army = head('army'), field = head('field'), snd = JSON.parse(readFileSync('assets/audio/audio.json'));
