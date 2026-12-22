@@ -38,13 +38,13 @@ export class View {
   async init(renderer, lib, groundPack, sim, themeName, sound, quality) {
     const T = this.theme = THEMES[themeName], scene = this.scene = new THREE.Scene();
     this.r = renderer; this.sim = sim; this.sound = sound; this.q = quality; this.time = 0; this.vis = new Map(); this.wrecks = []; this.corpses = []; this.shells = new Map(); this.selected = new Set(); this.ghost = null; this.showZone = 0; this.shake = 0; this.jets = []; this.pings = []; this.aimAt = null;
-    this.cam = new THREE.PerspectiveCamera(30, 2, 5, 420); this.tx = sim.m.hq[0] + 26; this.tz = sim.m.hq[1]; this.dist = 74; this.minD = 34; this.maxD = 118;
+    this.cam = new THREE.PerspectiveCamera(30, 2, 5, 420); this.tx = sim.m.hq[0] + 26; this.tz = sim.m.hq[1]; this.dist = 68; this.minD = 34; this.maxD = 118;
     renderer.toneMappingExposure = T.expo; scene.background = new THREE.Color(T.fog); scene.fog = new THREE.Fog(T.fog, 120, 290);
     const L = await lib.misc(), names = ['command', 'mgnest', 'atgun', 'howitzer', 'sam', 'rail', 'barricade', 'depot', 'mine', 'warden', 'lynx', 'raider', 'jackal', 'boar', 'mammoth', 'hailstorm', 'vulture', 'wasp', 'goliath', 'colossus', 'falcon'];
     // light
     const raw = new Uint16Array(lib.field.bytes('env.' + T.env)), h = Math.sqrt(raw.length / 8) | 0, env = new THREE.DataTexture(raw, h * 2, h, THREE.RGBAFormat, THREE.HalfFloatType); env.mapping = THREE.EquirectangularReflectionMapping; env.flipY = false; env.minFilter = env.magFilter = THREE.LinearFilter; env.needsUpdate = true;
     const flip = new Uint16Array(raw.length); for (let y = 0; y < h; y++) flip.set(raw.subarray(y * h * 8, (y + 1) * h * 8), (h - 1 - y) * h * 8); env.image.data = flip;
-    const pm = new THREE.PMREMGenerator(renderer); this.env = pm.fromEquirectangular(env); scene.environment = this.env.texture; scene.environmentIntensity = T.night ? 1.6 : .8; pm.dispose(); env.dispose();
+    const pm = new THREE.PMREMGenerator(renderer); this.env = pm.fromEquirectangular(env); scene.environment = this.env.texture; scene.environmentIntensity = T.night ? 3 : .8; pm.dispose(); env.dispose();
     const sun = this.sun = new THREE.DirectionalLight(T.sun, T.sunI); sun.castShadow = true; const s = sun.shadow; s.mapSize.set(quality.high ? 2048 : 1024, quality.high ? 2048 : 1024); s.bias = -.0007; s.normalBias = .05; s.camera.near = 10; s.camera.far = 260; scene.add(sun, sun.target);
     scene.add(new THREE.HemisphereLight(T.sky, T.earth, T.hemi));
     if (T.night) { const l = new THREE.PointLight('#ffd9a0', 900, 42, 1.6); l.position.set(sim.m.hq[0] + 3, 9, sim.m.hq[1]); scene.add(l); }
@@ -67,11 +67,12 @@ export class View {
     const open = (x, z, r) => !ter.blocked(x, z) && ter.road(x, z) > r && Math.hypot(x - m.hq[0], z - m.hq[1]) > 14 && !m.nodes.some((n) => Math.hypot(n[0] - x, n[1] - z) < 6) && ter.water(x, z) < .05 && !m.ruins.some((b) => ter.inBox(x, z, b, 1.5));
     const inst = async (n, list, tint) => { // [x, y, z, scale, yaw, tilt]
       if (!list.length) return; const t = await lib.set(lib.field, n), p = lib.field.model(n).parts.hull, im = new THREE.InstancedMesh(p.geo, modelMaterial(t, { color: tint || '#ffffff' }), list.length);
-      list.forEach(([x, y, z, s, a, b], i) => { M.makeRotationFromEuler(new THREE.Euler(b || 0, a, (b || 0) * .6)).scale(P.set(s, s, s)).setPosition(x, y, z); im.setMatrixAt(i, M); }); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im);
+      list.forEach(([x, y, z, s, a, b], i) => { M.makeRotationFromEuler(new THREE.Euler(b || 0, a, (b || 0) * .6)).scale(P.set(s, s, s)).setPosition(x, y, z); im.setMatrixAt(i, M); }); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im); if (n !== 'jersey') list.forEach((p, i) => this.loose.push([im, i, p[0], p[2]]));
     };
+    this.loose = [];
     // rocks along the ridges and scattered about
-    const rocks = [[], [], []], tint = T.snow ? '#b9c0cc' : T.night ? '#8d929c' : '#' + col.set(T.tint[3]).multiplyScalar(1.25).getHexString();
-    for (let i = 0; i < 900 && rocks[0].length + rocks[1].length < 150; i++) { const x = rnd() * W, z = rnd() * H, k = ter.ridge(x, z); if (k > .12 && k < .75) rocks[(rnd() * 2) | 0].push([x, this.y(x, z) - .3, z, .35 + rnd() * rnd() * 1.3, rnd() * 6.3, rnd() * .5]); }
+    const rocks = [[], [], []], tint = { fields: '#a59c8b', desert: '#cf9f80', snow: '#8b9098', river: '#8f897c', highland: '#99937f', night: '#7a808c', ash: '#85786d', dusk: '#b58d72' }[m.theme];
+    for (let i = 0; i < 900 && rocks[0].length + rocks[1].length < 150; i++) { const x = rnd() * W, z = rnd() * H, k = ter.ridge(x, z); if (k > .42 && k < .85) rocks[(rnd() * 2) | 0].push([x, this.y(x, z) - .3, z, .35 + rnd() * rnd() * 1.3, rnd() * 6.3, rnd() * .5]); }
     for (let i = 0; i < 260 && rocks[2].length < 70; i++) { const x = rnd() * W, z = rnd() * H; if (open(x, z, 3.5)) rocks[2].push([x, this.y(x, z) - .1, z, .3 + rnd() * .8, rnd() * 6.3, 0]); }
     await Promise.all([inst('rocka', rocks[0], tint), inst('rockb', rocks[1], tint), inst('rockc', rocks[2], tint)]);
     // stores near the base and the supply points
@@ -80,12 +81,12 @@ export class View {
     for (const b of m.ruins) for (let i = 0; i < 5; i++) { const a = rnd() * 6.3, r = Math.max(b[2], b[3]) * .62; put([barrels, tyres, crates][(rnd() * 3) | 0], b[0] + Math.cos(a) * r, b[1] + Math.sin(a) * (b[3] * .5 + 1.6)); }
     for (const s of [-1, 1]) for (let i = 0; i < 4; i++) put(jersey, m.hq[0] + 9.6, m.hq[1] + s * (4.6 + i * 2.75), 1, Math.PI / 2 + (rnd() - .5) * .1);
     for (let i = 0; i < 12; i++) { const x = 30 + rnd() * 100, z = rnd() * H; if (open(x, z, 4)) put(T.env === 'night' ? tyres : logs, x, z, .7 + rnd() * .4); }
-    await Promise.all([inst('crate', crates), inst('barrel', barrels), inst('tyre', tyres), inst('jersey', jersey), inst('log', logs, T.snow ? '#cfd6e0' : T.embers ? '#5a4c44' : '#ffffff')]);
+    await Promise.all([inst('crate', crates), inst('barrel', barrels, '#8b7a68'), inst('tyre', tyres), inst('jersey', jersey), inst('log', logs, T.snow ? '#cfd6e0' : T.embers ? '#5a4c44' : '#ffffff')]);
     // buildings
     const size = { house: [9, 7], housb: [8, 6], block: [24, 12], works: [16, 9], shed: [26, 6] };
     await Promise.all(m.ruins.map(async ([x, z, w, d, a], i) => {
-      const n = w >= 20 ? (d > 9 ? 'block' : 'shed') : w > 12 ? 'works' : i % 2 ? 'housb' : 'house', t = await lib.set(lib.field, n), p = lib.field.model(n).parts.hull, b = new THREE.Mesh(p.geo, modelMaterial(t, { color: T.night ? '#b8bcc6' : T.embers ? '#b9a698' : '#ffffff' }));
-      b.position.set(x, this.y(x, z) - .1, z); b.rotation.y = -(a || 0) + (i % 3 === 1 ? Math.PI : 0); b.scale.set(w / size[n][0], Math.min(1.1, (w / size[n][0] + d / size[n][1]) / 2), d / size[n][1]); b.castShadow = b.receiveShadow = true; scene.add(b);
+      const n = w >= 20 ? (d > 9 ? 'block' : 'shed') : w > 12 ? 'works' : i % 2 ? 'housb' : 'house', t = await lib.set(lib.field, n), p = lib.field.model(n).parts.hull, b = new THREE.Mesh(p.geo, modelMaterial(t, { color: T.night ? '#8d929d' : T.embers ? '#b9a698' : '#ffffff' }));
+      b.position.set(x, this.y(x, z) - .1, z); b.rotation.y = -(a || 0) + (i % 3 === 1 ? Math.PI : 0); b.scale.set(w / size[n][0], Math.min(1.1, (w / size[n][0] + d / size[n][1]) / 2) * (n === 'block' ? .6 : 1), d / size[n][1]); b.castShadow = b.receiveShadow = true; scene.add(b);
       this.ground.scorch(x, z, Math.max(w, d) * .72, .4);
       if (T.embers || T.night) (this.burn ||= []).push([x + (rnd() - .5) * w * .5, this.y(x, z) + 1, z + (rnd() - .5) * d * .4, 2.6 + rnd() * 2, rnd() * 9]);
     }));
@@ -95,16 +96,19 @@ export class View {
     for (let i = 0; i < 1500; i++) { const x = -26 + rnd() * (W + 52), z = -34 + rnd() * (H + 56), out = x < -2 || z < -2 || x > W + 2 || z > H + 2, k = ter.ridge(x, z); if (out ? rnd() < .32 && ter.road(x, z) > 5 && ter.water(x, z) < .05 : k > .25 && rnd() < .3 && !m.ruins.length * 0 + (k < .95)) spots.push([x, z]); }
     const small = []; for (let i = 0; i < 420; i++) { const x = rnd() * W, z = rnd() * H; if (open(x, z, 4.2) && small.length < 90 && ter.ridge(x, z) < .05) small.push([x, z]); }
     const by = {}; for (const [l, sm] of [[spots, 0], [small, 1]]) for (const [x, z] of l) { const o = sm ? T.trees[T.trees.length - 1] : T.trees[(rnd() * T.trees.length) | 0]; if (T.night && !sm && rnd() < .5) continue; (by[o[0]] ||= []).push([x, z, o[1] * (.75 + rnd() * .5) * (sm ? .62 : 1), (rnd() * 4) | 0]); }
-    const tt = T.night ? '#3a4766' : T.env === 'dusk' ? '#c98f68' : T.embers ? '#a08c80' : T.snow ? '#e4ebf6' : '#ffffff';
+    const tt = T.night ? '#62709a' : T.env === 'dusk' ? '#d8a480' : T.embers ? '#b5a294' : T.snow ? '#ccd5e2' : '#ffffff';
     await Promise.all(Object.entries(by).map(async ([n, list]) => {
       const j = lib.field.json(n + '.json'), map = await lib.field.tex(n + '.t', { srgb: true, aniso: 2 }), sh = await lib.field.tex(n + '.s', {}), pg = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry(); g.index = pg.index; g.setAttribute('position', pg.attributes.position); g.setAttribute('uv', pg.attributes.uv); g.setAttribute('normal', pg.attributes.normal);
       list.sort((a, b) => a[1] - b[1]); const vw = new Float32Array(list.length); g.setAttribute('iV', new THREE.InstancedBufferAttribute(vw, 1));
-      const mat = new THREE.MeshBasicMaterial({ map, color: tt, alphaTest: .38, alphaToCoverage: true, side: THREE.DoubleSide }); mat.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float iV;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x = (vMapUv.x + iV) * .25;'); };
+      const mat = new THREE.MeshBasicMaterial({ map, color: new THREE.Color(tt).multiplyScalar(n === 'dead' ? 2.4 : 1), alphaTest: n === 'dead' ? .2 : .38, alphaToCoverage: true, side: THREE.DoubleSide }); mat.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float iV;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x = (vMapUv.x + iV) * .25;'); };
       const im = new THREE.InstancedMesh(g, mat, list.length), up = new THREE.Vector3(0, Math.cos(PITCH), -Math.sin(PITCH)), nrm = new THREE.Vector3(0, Math.sin(PITCH), Math.cos(PITCH)), rot = new THREE.Matrix4().makeRotationX(-PITCH), shadows = [];
-      list.forEach(([x, z, s, v], i) => { const c = P.set(x, this.y(x, z) - .1, z).addScaledVector(up, (j.size / 2 - j.base) * s).addScaledVector(nrm, j.half * .55 * s); M.copy(rot).scale(R.set(j.size * s, j.size * s, 1)).setPosition(c); im.setMatrixAt(i, M); vw[i] = v; shadows.push([x, z, j.shadow * s, v]); });
+      list.forEach(([x, z, s, v], i) => { const c = P.set(x, this.y(x, z) - .1, z).addScaledVector(up, (j.size / 2 - j.base) * s).addScaledVector(nrm, j.half * .55 * s); M.copy(rot).scale(R.set(j.size * s, j.size * s, 1)).setPosition(c); im.setMatrixAt(i, M); vw[i] = v; shadows.push([x, z, j.shadow * s, v]); if (s < 2 && j.size * s < 6) this.loose.push([im, i, x, z]); });
       im.frustumCulled = false; scene.add(im); if (!T.night) this.ground.stamps.shadows(this.r, this.ground.rt, sh, shadows); sh.dispose();
     }));
   }
+
+  /** Clears shrubs, stones and litter off a building site. */
+  clearSite(x, z, r) { M.makeScale(0, 0, 0); for (const [im, i, a, b] of this.loose) if (Math.hypot(a - x, b - z) < r) { im.setMatrixAt(i, M); im.instanceMatrix.needsUpdate = true; } }
 
   // ------------------------------------------------------------ camera
   resize(w, h, ratio) { this.w = w; this.h = h; this.r.setPixelRatio(ratio); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.maxD = Math.min(128, 46 / Math.tan(15 * Math.PI / 180) / Math.max(.8, w / h) * 1.75); this.dist = Math.min(this.dist, this.maxD); }
@@ -151,7 +155,7 @@ export class View {
     if (e.type === 'jet') { this.jets.push({ x: e.x, z: e.z, a: e.a, at: e.at }); this.sound?.('jet', .9, 0, 1); }
     if (e.type === 'power' && e.key !== 'repair' && e.key !== 'reserve') this.pings.push({ x: e.x, z: e.z, r: POWERS[e.key].r, t: 0, d: 2.6, c: [1, .45, .2] });
     if (e.type === 'mend') { const en = this.sim.get(e.id); if (en) for (let i = 0; i < 6; i++) fx.glow(e.x + (Math.random() - .5) * en.def.r * 2, y(e.x, e.z) + .5 + Math.random() * 2, e.z + (Math.random() - .5) * en.def.r * 2, .8, .7, .4, .8, 1, .8); }
-    if (e.type === 'place') { for (let i = 0; i < 8; i++) fx.puff(e.x + (Math.random() - .5) * 5, y(e.x, e.z) + .3, e.z + (Math.random() - .5) * 5, 1, 3.2, 1.1, [.62, .54, .42], .4); G.churn(e.x, e.z, UNITS[e.kind].r * 1.5, .75); }
+    if (e.type === 'place') { this.clearSite(e.x, e.z, UNITS[e.kind].r * 1.25 + .6); for (let i = 0; i < 8; i++) fx.puff(e.x + (Math.random() - .5) * 5, y(e.x, e.z) + .3, e.z + (Math.random() - .5) * 5, 1, 3.2, 1.1, [.62, .54, .42], .4); G.churn(e.x, e.z, UNITS[e.kind].r * 1.5, .75); }
     if (e.type === 'rank' || e.type === 'upgraded') { fx.add({ k: 3, x: e.x, y: y(e.x, e.z) + 1, z: e.z, s: 1, s1: 9, life: .5, r: 1, gr: .8, b: .35, a: .8, fade: 1 }); fx.sparks(e.x, y(e.x, e.z) + 2, e.z, 10, 6, [1, .85, .4]); }
   }
   fireEvent(e) {
@@ -235,16 +239,16 @@ export class View {
   bar(e, x, y, z) { const f = e.hp / e.max, sel = this.selected.has(e.id); if (e.kind === 'mine' || (e.def.bomb && f > .99) || e.def.boss) return; const pips = e.side === 0 && (e.level > 1 || e.rank) ? Math.max(e.level - 1, e.rank) : 0; if (f < .995 || sel || pips) this.marks.bar(x, y, z, Math.min(6, 1.7 + e.def.r * .95), f, e.side, pips); }
 
   squad(e, v, x, z, a, ta, dt) {
-    const n = Math.max(1, Math.ceil(e.hp / e.max * e.def.men)), S = this.men[e.kind]; v.men ||= Array.from({ length: e.def.men }, (_, i) => { const [ox, oz] = manOffset(i, e.def.men); return { x: x + ox, z: z + oz, a, ph: Math.random() * 8, pose: POSE.idle, prev: POSE.idle, k: 1, fire: 0 }; });
+    const n = Math.min(e.def.men, Math.max(1, Math.ceil(e.hp / e.max * e.def.men))), S = this.men[e.kind]; v.men ||= Array.from({ length: e.def.men }, (_, i) => { const [ox, oz] = manOffset(i, e.def.men); return { x: x + ox, z: z + oz, a, ph: Math.random() * 8, pose: POSE.idle, prev: POSE.idle, k: 1, fire: 0 }; });
     const c = Math.cos(a), s = Math.sin(a), busy = e.target || e.supp > 0;
     for (let i = 0; i < n; i++) {
       const m = v.men[i], [ox, oz] = manOffset(i, e.def.men), tx = x + ox * c - oz * s, tz = z + ox * s + oz * c, dx = tx - m.x, dz = tz - m.z, r = Math.hypot(dx, dz), sp = Math.min(r * 3.4, e.def.speed * 1.6 + 1); m.fire = Math.max(0, m.fire - dt); let pose;
-      if (r > .35 && sp > .9) { m.x += dx / r * sp * dt; m.z += dz / r * sp * dt; m.a += wrap(Math.atan2(dz, dx) - m.a) * Math.min(1, dt * 9); m.ph += sp * dt * 1.75; const f = m.ph % 8, i0 = f | 0; S.put(m.x, this.y(m.x, m.z), m.z, m.a, i0, (i0 + 1) % 8, f - i0); m.pose = POSE.stand; m.prev = i0; m.k = 0; if (Math.random() < dt * 1.2) this.fx.puff(m.x, this.y(m.x, m.z) + .1, m.z, .3, 1.1, .6, this.theme.snow ? [.85, .88, .94] : [.62, .54, .42], .25); continue; }
+      if (r > .35 && sp > .9) { m.x += dx / r * sp * dt; m.z += dz / r * sp * dt; m.a += wrap(Math.atan2(dz, dx) - m.a) * Math.min(1, dt * 9); m.ph += sp * dt * 1.75; const f = m.ph % 8, i0 = f | 0; S.put(m.x, this.y(m.x, m.z), m.z, m.a, i0, (i0 + 1) % 8, f - i0, 1.5, 1.3); m.pose = POSE.stand; m.prev = i0; m.k = 0; if (Math.random() < dt * 1.2) this.fx.puff(m.x, this.y(m.x, m.z) + .1, m.z, .3, 1.1, .6, this.theme.snow ? [.85, .88, .94] : [.62, .54, .42], .25); continue; }
       const face = e.target ? ta : a; m.a += wrap(face + (i % 3 - 1) * .1 - m.a) * Math.min(1, dt * 8); const low = i % 2 === 1 || (e.side === 0 && e.idle > 2.5) || e.supp > .4; pose = busy ? (low ? (m.fire > 0 ? POSE.kfire : POSE.kneel) : m.fire > 0 ? POSE.fire : POSE.stand) : e.side === 0 && e.idle > 2.5 && i % 2 ? POSE.kneel : POSE.idle;
-      if (pose !== m.pose) { m.prev = m.pose; m.pose = pose; m.k = 0; } m.k = Math.min(1, m.k + dt * (m.fire > 0 ? 22 : 7)); S.put(m.x, this.y(m.x, m.z), m.z, m.a, m.prev, m.pose, m.k);
+      if (pose !== m.pose) { m.prev = m.pose; m.pose = pose; m.k = 0; } m.k = Math.min(1, m.k + dt * (m.fire > 0 ? 22 : 7)); S.put(m.x, this.y(m.x, m.z), m.z, m.a, m.prev, m.pose, m.k, 1.5, 1.3);
     }
   }
-  drawCorpses(dt) { this.corpses = this.corpses.filter((c) => (c.t += dt) < 11); for (const c of this.corpses) { const f = Math.min(2.999, c.t * 6.5), i = f | 0, y = this.y(c.x, c.z) - Math.max(0, c.t - 9) * .3; this.men[c.kind].put(c.x, y, c.z, c.a, c.t > .46 ? POSE.lie : POSE.fall + i, c.t > .46 ? POSE.lie : POSE.fall + i + 1, f - i, 1.3, .8); } }
+  drawCorpses(dt) { this.corpses = this.corpses.filter((c) => (c.t += dt) < 11); for (const c of this.corpses) { const f = Math.min(2.999, c.t * 6.5), i = f | 0, y = this.y(c.x, c.z) - Math.max(0, c.t - 9) * .3; this.men[c.kind].put(c.x, y, c.z, c.a, c.t > .46 ? POSE.lie : POSE.fall + i, c.t > .46 ? POSE.lie : POSE.fall + i + 1, f - i, 1.5, .9); } }
   drawWrecks(dt) {
     this.wrecks = this.wrecks.filter((w) => (w.t += dt) < w.life);
     for (const w of this.wrecks) {
@@ -274,7 +278,7 @@ export class View {
     const g = this.ghost; if (g && g.x !== undefined) {
       const c = g.ok ? [.45, .95, .6] : RED, d = UNITS[g.kind]; if (g.power) { K.ring(g.x, g.z, g.r, .3, [1, .6, .25], .95, 16, T); K.disc(g.x, g.z, g.r, [1, .5, .2], .16); if (g.power === 'airstrike') { const a = Math.atan2(g.z - sim.hq.z, g.x - sim.hq.x), q = 22; K.line(g.x - Math.cos(a) * q, g.z - Math.sin(a) * q, g.x + Math.cos(a) * q, g.z + Math.sin(a) * q, .5, [1, .6, .25], .8, 1); } }
       else { K.ring(g.x, g.z, d.r, .22, c, .95); K.disc(g.x, g.z, d.r, c, .2); if (d.weapons[0]) { const r = d.weapons[0].range * sim.mod.range; K.ring(g.x, g.z, r, .25, c, .6, 44); if (d.weapons[0].min) K.ring(g.x, g.z, d.weapons[0].min, .2, RED, .5, 20); if (d.weapons[0].proj !== 'arc') this.sight(g, r, c); }
-        const k = this.kinds[g.kind]; if (k && !d.men) { M.identity().setPosition(g.x, this.y(g.x, g.z), g.z); k.put(M, { turret: 0, tint: g.ok ? [.75, 1.25, .95] : [1.6, .5, .42] }); } else if (this.men[g.kind]) for (let i = 0; i < d.men; i++) { const [ox, oz] = manOffset(i, d.men); this.men[g.kind].put(g.x + ox, this.y(g.x + ox, g.z + oz), g.z + oz, 0, POSE.stand, POSE.stand, 0); } }
+        const k = this.kinds[g.kind]; if (k && !d.men) { M.identity().setPosition(g.x, this.y(g.x, g.z), g.z); k.put(M, { turret: 0, tint: g.ok ? [.75, 1.25, .95] : [1.6, .5, .42] }); } else if (this.men[g.kind]) for (let i = 0; i < d.men; i++) { const [ox, oz] = manOffset(i, d.men); this.men[g.kind].put(g.x + ox, this.y(g.x + ox, g.z + oz), g.z + oz, 0, POSE.stand, POSE.stand, 0, 1.5, g.ok ? 1.6 : .7); } }
     }
     this.pings = this.pings.filter((p) => (p.t += dt) < p.d); for (const p of this.pings) K.ring(p.x, p.z, p.r * (p.shrink ? 1 - p.t / p.d : 1), .3, p.c, .9 * (1 - p.t / p.d), p.shrink ? 0 : 12, T * 1.5);
   }

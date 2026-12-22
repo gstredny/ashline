@@ -8,7 +8,7 @@ const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI)
 const turn = (a, b, m) => { const d = wrap(b - a); return a + Math.max(-m, Math.min(m, d)); };
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-export const manOffset = (i, n, r = 1.35) => {
+export const manOffset = (i, n, r = 1.8) => {
   const a = i * 2.4 + .6, d = i === 0 ? .2 : r * Math.sqrt(i / Math.max(4, n));
   return [Math.cos(a) * d, Math.sin(a) * d];
 };

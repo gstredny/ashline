@@ -21,10 +21,9 @@ function lanePoints(m) {
   });
 }
 
-export function play(index, skillName, o = {}) {
-  const m = MISSIONS[index], skill = SKILL[skillName], U = unlocked(index), rnd = rng((o.seed ?? 1) * 7919 + index);
-  const general = o.general || 'ortega';
-  const sim = new Sim(m, { ...o, general, kinds: U.kinds, powers: [...U.powers, GENERALS[general].power], seed: (o.seed ?? 1) * 31 + index });
+/** A player for any running battle: call the result once after every step. */
+export function brain(sim, index, skillName, seed = 1) {
+  const m = MISSIONS[index], skill = SKILL[skillName], U = unlocked(index), rnd = rng(seed * 7919 + index);
   const lanes = lanePoints(m); let next = 1; const log = {};
   const buy = (c) => { const r = sim.cmd(c); if (r.ok) log[c.kind] = (log[c.kind] || 0) + 1; return r.ok; };
 
@@ -85,13 +84,18 @@ export function play(index, skillName, o = {}) {
       const li = lane.indexOf(Math.max(...lane)), L = lanes[li].filter((p) => p[0] < 58 && p[0] > 36), p = L[(rnd() * L.length) | 0] || [46, 40]; buy({ t: 'train', kind, x: p[0] + (rnd() - .5) * 8, z: p[1] + (rnd() - .5) * 8 });
     }
   };
-  while (!sim.over && sim.t < 1500) {
-    sim.step();
-    for (const e of sim.events) if (e.type === 'lost' && e.kind === 'depot') for (const n of sim.nodes) if (Math.hypot(n.x - e.x, n.z - e.z) < 1) n.lost = sim.t;
-    sim.events.length = 0;
+  const tick = (events) => {
+    for (const e of events) if (e.type === 'lost' && e.kind === 'depot') for (const n of sim.nodes) if (Math.hypot(n.x - e.x, n.z - e.z) < 1) n.lost = sim.t;
     if (skill && sim.t >= next) { next = sim.t + skill.every; act(); }
-  }
-  return { ...(sim.over || { win: false, stars: 0, hq: 0, stuck: true, time: sim.t, wave: sim.wave }), log, sim };
+  };
+  tick.log = log; return tick;
+}
+
+export function play(index, skillName, o = {}) {
+  const U = unlocked(index), general = o.general || 'ortega', seed = o.seed ?? 1;
+  const sim = new Sim(MISSIONS[index], { ...o, general, kinds: U.kinds, powers: [...U.powers, GENERALS[general].power], seed: seed * 31 + index }), tick = brain(sim, index, skillName, seed);
+  while (!sim.over && sim.t < 1500) { sim.step(); tick(sim.events); sim.events.length = 0; }
+  return { ...(sim.over || { win: false, stars: 0, hq: 0, stuck: true, time: sim.t, wave: sim.wave }), log: tick.log, sim };
 }
 
 /** Plays the whole campaign in order, spending medals the way a sensible person would. */

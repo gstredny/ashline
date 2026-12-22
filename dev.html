@@ -6,7 +6,7 @@ const [a, f, g] = await Promise.all(['army', 'field', 'ground-' + m.theme].map(a
 const r = createRenderer(document.getElementById('c')), lib = new Library(a, f), sim = new Sim(m, { kinds: null, powers: ['barrage', 'airstrike', 'fire'] });
 sim.money = 9999; window.sim = sim;
 const v = window.view = await View.create(r, lib, g, sim, m.theme, null, { high: true }); v.resize(innerWidth, innerHeight, +(q.get('dpr') || 1));
-window.run = (s, act) => { const n = s * 20; for (let k = 0; k < n; k++) { sim.step(); const E = sim.events.splice(0); for (const e of E) v.handle(e); v.update(.05, 1); } };
+const real = r.render.bind(r); window.run = (s) => { const n = Math.round(s * 20); for (let k = 0; k < n; k++) { r.render = k > n - 2 ? real : () => {}; sim.step(); const E = sim.events.splice(0); for (const e of E) v.handle(e); v.update(.05, 1); } };
 window.fast = (s) => { for (let k = 0; k < s * 20; k++) { sim.step(); for (const e of sim.events.splice(0)) if (e.type !== 'fire' && e.type !== 'land') v.handle(e); v.fx.p.length = 0; v.shells.clear(); } };
-window.ready = 1; } catch (e) { window.err = e.stack || String(e); console.error(e); }
+window.snap = () => { v.update(0, 1); return document.getElementById('c').toDataURL('image/png'); }; window.ready = 1; } catch (e) { window.err = e.stack || String(e); console.error(e); }
 </script>

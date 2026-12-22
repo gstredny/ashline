@@ -6,14 +6,14 @@ import { fbm } from '../sim/terrain.js';
 const X0 = -56, X1 = 196, Z0 = -64, Z1 = 128;
 
 export const THEMES = {
-  fields:   { scale: [.11, .12, .1, .09], tint: ['#d9dcc0', '#cfc2a4', '#c9b598', '#a5987f'], sun: '#fff0d6', sunI: 3.3, sky: '#b9cbe0', earth: '#6a6248', hemi: 1.15, fog: '#b7bfb8', far: 1, env: 'day', trees: [['leaf', 1], ['fir', .5], ['leaf', .45]], expo: 1.0 },
-  desert:   { scale: [.08, .1, .09, .06], tint: ['#e2cfa4', '#d8bd94', '#d6bfa0', '#c0a184'], sun: '#ffedcb', sunI: 3.7, sky: '#c3d2e4', earth: '#8a7350', hemi: 1.1, fog: '#d2c19c', far: 1, env: 'day', trees: [['quiver', 1], ['shrubb', .8], ['shrub', .8]], expo: .95 },
-  snow:     { scale: [.07, .06, .1, .08], tint: ['#dfe6f0', '#d3dae6', '#8f8a86', '#8b8c90'], sun: '#ffe9d0', sunI: 2.7, sky: '#c4d4ea', earth: '#a5adb8', hemi: 1.25, fog: '#c9d3df', far: 1, env: 'grey', trees: [['firsnow', 1], ['firsnow', .7], ['firsnow', 1.2]], expo: .82, snow: 1 },
-  river:    { scale: [.1, .1, .09, .08], tint: ['#e6e2b4', '#d8d6bc', '#c6b9a4', '#a39a86'], sun: '#fff1da', sunI: 3.1, sky: '#b4c8dc', earth: '#5f6347', hemi: 1.15, fog: '#aebab4', far: 1, env: 'day', trees: [['leaf', 1], ['fir', .9], ['leaf', .5]], expo: 1.05 },
-  highland: { scale: [.08, .07, .1, .07], tint: ['#c6c49a', '#c2c2ae', '#b9ab98', '#a09788'], sun: '#ffe8c6', sunI: 2.9, sky: '#b6c6d8', earth: '#625f48', hemi: 1.15, fog: '#b3bcbc', far: 1, env: 'grey', trees: [['fir', 1], ['fir', .7], ['fir', 1.25]], expo: 1.0 },
-  night:    { scale: [.1, .09, .08, .1], tint: ['#a9adb5', '#9ea0a6', '#9da6b0', '#8a8682'], sun: '#9db9ea', sunI: 1.05, sky: '#5a7099', earth: '#2c2f38', hemi: .85, fog: '#1d2533', far: 1, env: 'night', trees: [['dead', .8], ['shrub', .7]], expo: 1.25, night: 1 },
-  ash:      { scale: [.1, .1, .08, .08], tint: ['#b3a89c', '#a3968a', '#a69c92', '#7c6f66'], sun: '#ffc48e', sunI: 2.5, sky: '#a3978c', earth: '#4a4038', hemi: 1.0, fog: '#8d7a69', far: 1, env: 'grey', trees: [['dead', 1], ['dead', .75], ['shrub', .7]], expo: 1.0, embers: 1 },
-  dusk:     { scale: [.1, .1, .09, .06], tint: ['#cda983', '#a8978a', '#c4a78c', '#ab8464'], sun: '#ffa765', sunI: 3.1, sky: '#8f8fb4', earth: '#5a4336', hemi: .95, fog: '#a98772', far: 1, env: 'dusk', trees: [['dead', .9], ['shrubb', .8], ['quiver', .9]], expo: 1.02, embers: .5 },
+  fields:   { sat: 0.62, scale: [.11, .12, .1, .09], tint: ['#d9dcc0', '#cfc2a4', '#c9b598', '#a5987f'], sun: '#fff0d6', sunI: 3.3, sky: '#b9cbe0', earth: '#6a6248', hemi: 1.15, fog: '#b7bfb8', far: 1, env: 'day', trees: [['leaf', 1], ['fir', .5], ['leaf', .45]], expo: 1.0 },
+  desert:   { sat: 0.74, scale: [.08, .1, .09, .06], tint: ['#e2cfa4', '#d8bd94', '#d6bfa0', '#c0a184'], sun: '#ffedcb', sunI: 3.7, sky: '#c3d2e4', earth: '#8a7350', hemi: 1.1, fog: '#d2c19c', far: 1, env: 'day', trees: [['quiver', 1], ['shrubb', .8], ['shrub', .8]], expo: .95 },
+  snow:     { sat: 0.3, scale: [.07, .06, .1, .08], tint: ['#dfe6f0', '#d3dae6', '#8f8a86', '#8b8c90'], sun: '#ffe9d0', sunI: 2.7, sky: '#c4d4ea', earth: '#a5adb8', hemi: 1.25, fog: '#c9d3df', far: 1, env: 'grey', trees: [['firsnow', 1], ['firsnow', .7], ['firsnow', 1.2]], expo: .82, snow: 1 },
+  river:    { sat: 0.6, scale: [.1, .1, .09, .08], tint: ['#e6e2b4', '#d8d6bc', '#c6b9a4', '#a39a86'], sun: '#fff1da', sunI: 3.1, sky: '#b4c8dc', earth: '#5f6347', hemi: 1.15, fog: '#aebab4', far: 1, env: 'day', trees: [['leaf', 1], ['fir', .9], ['leaf', .5]], expo: 1.05 },
+  highland: { sat: 0.55, scale: [.08, .07, .1, .07], tint: ['#c6c49a', '#c2c2ae', '#b9ab98', '#a09788'], sun: '#ffe8c6', sunI: 2.9, sky: '#b6c6d8', earth: '#625f48', hemi: 1.15, fog: '#b3bcbc', far: 1, env: 'grey', trees: [['fir', 1], ['fir', .7], ['fir', 1.25]], expo: 1.0 },
+  night:    { sat: 0.6, scale: [.1, .09, .08, .1], tint: ['#a9adb5', '#9ea0a6', '#9da6b0', '#8a8682'], sun: '#a9c2ee', sunI: 2.3, sky: '#7d95c4', earth: '#3d4250', hemi: 1.7, fog: '#222b3b', far: 1, env: 'night', trees: [['dead', .8], ['shrub', .7]], expo: 1.3, night: 1 },
+  ash:      { sat: 0.6, scale: [.1, .1, .08, .08], tint: ['#bdb5a8', '#aba397', '#c4bcb2', '#c9beb2'], sun: '#ffc48e', sunI: 2.5, sky: '#a3978c', earth: '#4a4038', hemi: 1.0, fog: '#8d7a69', far: 1, env: 'grey', trees: [['dead', 1], ['dead', .75], ['shrub', .7]], expo: 1.0, embers: 1 },
+  dusk:     { sat: .62, scale: [.1, .1, .09, .06], tint: ['#c4b48a', '#a8a08e', '#c2b492', '#b3a07c'], sun: '#ffc083', sunI: 3.0, sky: '#9aa6c8', earth: '#5a4a38', hemi: 1.0, fog: '#a8937c', far: 1, env: 'dusk', trees: [['dead', .9], ['shrubb', .8], ['quiver', .9]], expo: 1.0, embers: .5 },
 };
 
 export class Ground {
@@ -40,7 +40,7 @@ export class Ground {
     // the damage layer: red scorch, green churned earth, blue tree shadow, alpha crater depth
     const k = q.high ? 14 : 9; this.rt = new THREE.WebGLRenderTarget(W * k, H * k, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); this.rt.texture.anisotropy = 4;
     this.stamps = new Stamps(W, H); this.stamps.clear(renderer, this.rt);
-    const c = (s) => new THREE.Color(s), U = { uDam: { value: this.rt.texture }, uScale: { value: new THREE.Vector4(...theme.scale) }, uSnow: { value: theme.snow || 0 }, uZone: { value: new THREE.Vector4(0, 0, 0, 0) } };
+    const c = (s) => new THREE.Color(s), U = { uDam: { value: this.rt.texture }, uScale: { value: new THREE.Vector4(...theme.scale) }, uSnow: { value: theme.snow || 0 }, uSat: { value: theme.sat }, uZone: { value: new THREE.Vector4(0, 0, 0, 0) } };
     for (let i = 0; i < 4; i++) { U['uC' + i] = { value: tex[i].c }; U['uN' + i] = { value: tex[i].n }; U['uT' + i] = { value: c(theme.tint[i]) }; }
     this.U = U;
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
@@ -49,14 +49,19 @@ export class Ground {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aMix; varying vec4 vMix; varying vec3 vW; varying vec3 vN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMix = aMix; vW = position; vN = normal;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 varying vec4 vMix; varying vec3 vW; varying vec3 vN;
-uniform sampler2D uC0, uC1, uC2, uC3, uN0, uN1, uN2, uN3, uDam; uniform vec4 uScale, uZone; uniform vec3 uT0, uT1, uT2, uT3; uniform float uSnow;
+uniform sampler2D uC0, uC1, uC2, uC3, uN0, uN1, uN2, uN3, uDam; uniform vec4 uScale, uZone; uniform vec3 uT0, uT1, uT2, uT3; uniform float uSnow, uSat;
 vec3 gN; vec4 gDam;`)
         .replace('#include <map_fragment>', `
   vec2 p = vW.xz; vec2 pr = mat2(.8, .6, -.6, .8) * p;
   vec4 n0 = texture2D(uN0, p * uScale.x), n1 = texture2D(uN1, pr * uScale.y), n2 = texture2D(uN2, p * uScale.z);
-  float steep = 1. - smoothstep(.55, .8, normalize(vN).y);
-  vec2 pc = mix(p, vec2(p.x + p.y * .6, vW.y * 1.3 + p.y * .2), steep);
-  vec4 n3 = texture2D(uN3, pc * uScale.w);
+  vec3 tn = normalize(vN), tw = pow(abs(tn), vec3(4.)); tw.y *= .55; tw /= tw.x + tw.y + tw.z;
+  vec2 cx = vec2(p.y, -vW.y * 1.15) * uScale.w, cz = vec2(p.x, -vW.y * 1.15) * uScale.w, cy = p * uScale.w;
+  vec4 n3 = vec4(.5, .5, .3, 1.); vec3 c3 = vec3(.2);
+  vec2 g1 = dFdx(cx), g2 = dFdy(cx), g3 = dFdx(cz), g4 = dFdy(cz), g5 = dFdx(cy), g6 = dFdy(cy);
+  if (vMix.z > .004) {
+    n3 = textureGrad(uN3, cx, g1, g2) * tw.x + textureGrad(uN3, cz, g3, g4) * tw.z + textureGrad(uN3, cy, g5, g6) * tw.y;
+    c3 = textureGrad(uC3, cx, g1, g2).rgb * tw.x + textureGrad(uC3, cz, g3, g4).rgb * tw.z + textureGrad(uC3, cy, g5, g6).rgb * tw.y;
+  }
   vec2 dc = p / vec2(${W}., ${H}.); gDam = (dc.x > 0. && dc.y > 0. && dc.x < 1. && dc.y < 1.) ? texture2D(uDam, dc) : vec4(0.);
   float churn = gDam.g;
   vec4 w = vec4(1., vMix.x * 1.35, max(vMix.y * 1.5, churn * 1.15), vMix.z * 2.2);
@@ -65,9 +70,10 @@ vec3 gN; vec4 gDam;`)
   float mx = max(max(hh.x, hh.y), max(hh.z, hh.w)) - .28; w = max(hh - mx, 0.); w /= dot(w, vec4(1.));
   vec3 c0 = texture2D(uC0, p * uScale.x).rgb, far = texture2D(uC0, pr * uScale.x * .19).rgb;
   c0 *= .55 + .9 * dot(far, vec3(.33)) / max(.12, dot(texture2D(uC0, p * uScale.x, 7.).rgb, vec3(.33))) * .5;
-  vec3 alb = c0 * uT0 * w.x + texture2D(uC1, pr * uScale.y).rgb * uT1 * w.y + texture2D(uC2, p * uScale.z).rgb * uT2 * w.z + texture2D(uC3, pc * uScale.w).rgb * uT3 * w.w;
+  vec3 alb = c0 * uT0 * w.x + texture2D(uC1, pr * uScale.y).rgb * uT1 * w.y + texture2D(uC2, p * uScale.z).rgb * uT2 * w.z + c3 * uT3 * w.w;
   vec2 nn = (n0.xy * w.x + n1.xy * w.y + n2.xy * w.z + n3.xy * w.w) * 2. - 1.;
   if (uSnow > 0.) { float cap = smoothstep(.62, .84, normalize(vN).y + (n3.b - .5) * .3) * vMix.z; alb = mix(alb, vec3(.72, .77, .85), cap); }
+  alb = mix(vec3(dot(alb, vec3(.3, .55, .15))), alb, uSat);
   alb *= 1. - churn * .34; alb = mix(alb, alb * vec3(.13, .12, .115), clamp(gDam.r, 0., 1.)); alb *= 1. - gDam.b * .62;
   alb *= mix(vec3(1.), vec3(.42, .45, .42), smoothstep(.05, .5, vMix.w));
   gN = normalize(normalize(vN) + vec3(nn.x, 0., -nn.y) * .85);

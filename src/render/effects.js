@@ -21,7 +21,7 @@ void main() { vK = iB.w; vC = iC; u = position.xy; vec4 c = viewMatrix * vec4(iA
   vec4 near = c; near.z += iA.w * .45 + .3; c.xy += q; gl_Position = projectionMatrix * c; vec4 n = projectionMatrix * near; gl_Position.z = n.z / n.w * gl_Position.w; }`,
       fragmentShader: `uniform sampler2D T, A; uniform vec3 smoke; varying vec2 u, v; varying vec4 vC; varying float vK;
 void main() { float d = length(u) * 2.;
-  if (vK < .5) { vec3 c = texture2D(T, v).rgb; float a = texture2D(A, v).r; vec3 lit = min(c, vec3(a)); gl_FragColor = vec4(lit * vC.rgb * smoke + max(c - a, 0.) * max(vC.rgb, vec3(.6)) * 1.25, a) * vC.a; }
+  if (vK < .5) { vec3 c = texture2D(T, v).rgb; float a = texture2D(A, v).r; float hot = smoothstep(.16, .5, c.r - c.b), l = dot(c, vec3(.35, .5, .15)); vec3 lit = min(mix(vec3(l), c, .25), vec3(a * .66)); gl_FragColor = vec4(mix(lit * vC.rgb * smoke, c * 1.15, hot), a * .96) * vC.a; }
   else if (vK < 1.5) { float g = exp(-d * d * 4.5) - .011; if (g <= 0.) discard; gl_FragColor = vec4(vC.rgb * g * vC.a, 0.); }
   else if (vK < 2.5) { float g = smoothstep(1., 0., abs(u.y) * 2.) * smoothstep(-.5, .45, u.x) * smoothstep(.5, .42, u.x); gl_FragColor = vec4((vC.rgb + g * g * .8) * g * vC.a, 0.); }
   else if (vK < 3.5) { float g = smoothstep(.72, .95, d) * smoothstep(1., .95, d); gl_FragColor = vec4(vC.rgb * g * vC.a, g * vC.a * .2); }
@@ -41,7 +41,7 @@ void main() { float d = length(u) * 2.;
     const s = 3.6 * size;
     if (o.dirt) { this.sheet('dirt', x, y, z, s * 2.3, .95 + size * .16, { rot: R(-.15, .15), s1: s * 2.7 }); this.chunks(x, y, z, 7 + size * 5 | 0, 9 + size * 2.4, [.17, .13, .09], .34); this.sheet('boom', x, y, z, s * 1.35, .62, { rot: R(-.4, .4) }); }
     else this.sheet('boom', x, y, z, s * 2.1, 1.15 + size * .2, { rot: R(-.35, .35), s1: s * 2.4 });
-    this.glow(x, y + size, z, s * 3.4, .22, 1, .72, .36, .95); this.glow(x, y + .5, z, s * 5.5, .4, .5, .24, .08, .5);
+    this.glow(x, y + size, z, s * 3.2, .2, 1, .56, .24, .7); this.glow(x, y + .5, z, s * 5.5, .4, .5, .2, .06, .4);
     this.sparks(x, y + .5, z, Math.min(26, 6 + size * 7 | 0), 9 + size * 3.2);
     if (size > 1.4) { this.add({ k: 3, x, y: y + .4, z, s: s * .6, s1: s * 5, life: .32, r: .8, gr: .75, b: .65, a: .32, fade: 1 }); this.chunks(x, y, z, 6, 11 + size * 2, [.07, .065, .06], .42); for (let i = 0; i < 3; i++) this.puff(x + R(-1, 1) * size, y + 1, z + R(-1, 1) * size, s * .8, s * 1.9, R(1.8, 3), [.2, .19, .18], .55); }
     this.flash(x, y, z, 260 * size, .2 + size * .08);
@@ -82,7 +82,7 @@ export class Marks {
   constructor(scene, yAt) {
     this.y = yAt; this.max = 9000; this.pos = new Float32Array(this.max * 3); this.col = new Float32Array(this.max * 4); this.n = 0;
     const g = this.g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage));
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, fog: false, toneMapped: false })); m.frustumCulled = false; m.renderOrder = 2; scene.add(m);
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, fog: false, toneMapped: false })); m.frustumCulled = false; m.renderOrder = 2; scene.add(m);
     const b = this.b = new THREE.InstancedBufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); b.setIndex([0, 1, 2, 0, 2, 3]);
     this.ba = new THREE.InstancedBufferAttribute(new Float32Array(160 * 4), 4); this.bb = new THREE.InstancedBufferAttribute(new Float32Array(160 * 4), 4); b.setAttribute('iA', this.ba); b.setAttribute('iB', this.bb); this.bn = 0;
     const bm = new THREE.Mesh(b, new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, vertexShader: `attribute vec4 iA, iB; varying vec2 u; varying vec4 vB; varying float w; void main() { u = position.xy + .5; vB = iB; w = iA.w; vec4 c = viewMatrix * vec4(iA.xyz, 1.); c.xy += position.xy * vec2(iA.w, .52); gl_Position = projectionMatrix * c; }`,

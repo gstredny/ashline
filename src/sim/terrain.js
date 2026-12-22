@@ -63,8 +63,11 @@ export class Terrain {
     hgt = hgt * (.3 + .7 * flat) + (fbm(x * .3, z * .3, 2) - .4) * .3 * flat;
     for (const r of this.m.ridges) {
       const d = lineDist(r.p, x, z) + (fbm(x * .13 + 5, z * .13, 3) - .45) * 7;
-      const v = smooth(1.12 - d / r.r);
-      if (v > 0) hgt += r.h * v * (.62 + .75 * (fbm(x * .11 + 31, z * .11 + 7, 4) - .2)) + v * (fbm(x * .5, z * .5, 3) - .4) * 2.6;
+      const v = Math.max(0, smooth(1.12 - d / r.r) - .24) / .76; // rock starts where the rules stop you
+      if (v > 0) { // rock shelves: flat ledges with steep faces between them
+        const raw = r.h * v * (.72 + .7 * (fbm(x * .09 + 31, z * .09 + 7, 3) - .25)), step = 1.9, t = raw / step + (fbm(x * .21 + 9, z * .21, 2) - .4) * .9, f = t - Math.floor(t);
+        hgt += raw * .35 + Math.max(0, (Math.floor(t) + smooth((f - .5) / .42)) * step) * .65 * Math.min(1, v * 3) + v * (fbm(x * .6, z * .6, 2) - .37) * 1.1;
+      }
     }
     if (this.m.river) hgt -= this.water(x, z) * 3.6;
     const out = Math.max(0, -x, x - W, -z, z - H);

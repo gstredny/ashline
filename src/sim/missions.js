@@ -31,7 +31,7 @@ export const MISSIONS = [
     woods: [],
     roads: [[[0, 38], [30, 38], [58, 38], [86, 36], [112, 40], [140, 38]], [[30, 38], [50, 58], [74, 67], [104, 68], [140, 62]]],
     ruins: [[104, 24, 8, 8, .4], [36, 20, 7, 6, 0]],
-    nodes: [[24, 20, 2.5], [26, 60, 2.5], [58, 48, 4.5]],
+    nodes: [[24, 20, 2.5], [26, 60, 2.5], [50, 46, 4.5]],
     lanes: [[[138, 38], [104, 38], [80, 36], [50, 38]], [[138, 64], [106, 68], [76, 67], [50, 57], [32, 42]]],
     waves: [
       [['conscript', 3, 0, 0, 2.5], ['raider', 1, 0, 6, 2]],
@@ -51,7 +51,7 @@ export const MISSIONS = [
     woods: [[106, 40, 6], [40, 18, 5], [44, 66, 5], [118, 14, 6]],
     roads: [[[0, 42], [28, 40], [50, 24], [80, 20], [112, 24], [140, 26]], [[28, 40], [50, 60], [80, 63], [112, 58], [140, 56]]],
     ruins: [[34, 26, 7, 6, .3]],
-    nodes: [[24, 24, 2.5], [24, 62, 2.5], [54, 42, 5]],
+    nodes: [[24, 24, 2.5], [24, 62, 2.5], [43, 41, 5]],
     lanes: [[[138, 26], [110, 24], [80, 20], [50, 25], [30, 38]], [[138, 56], [110, 58], [80, 63], [50, 59], [30, 45]]],
     waves: [
       [['conscript', 3, 0, 0, 2.2], ['conscript', 3, 1, 0, 2.2]],
@@ -73,7 +73,7 @@ export const MISSIONS = [
     woods: [[36, 12, 6], [40, 68, 6], [112, 40, 7], [100, 38, 4]],
     roads: [[[0, 40], [26, 40], [48, 22], [72, 20], [100, 20], [140, 28]], [[26, 40], [48, 57], [74, 58], [100, 58], [140, 52]]],
     ruins: [[62, 12, 8, 6, 0], [106, 28, 9, 7, .2], [104, 66, 8, 7, -.2]],
-    nodes: [[24, 22, 2.5], [24, 58, 2.5], [44, 40, 3.5], [66, 30, 5]],
+    nodes: [[24, 22, 2.5], [24, 58, 2.5], [37, 41, 3.5], [66, 30, 5]],
     lanes: [[[138, 28], [112, 22], [84, 20], [56, 21], [32, 36]], [[138, 52], [112, 57], [85, 58], [56, 58], [32, 44]]],
     waves: [
       [['conscript', 4, 0, 0, 2], ['jackal', 2, 1, 0, 3]],
@@ -88,7 +88,7 @@ export const MISSIONS = [
   {
     id: 'm5', name: 'Rotor season', place: 'Lorne highlands', theme: 'highland', front: 80, start: 600, income: 7, par: 10, mass: 1.6, gap: 34, lead: 30, hq: [14, 40],
     brief: 'They have stopped using the roads. Gunships crossed the ridge twenty minutes ago and did not care what was on the ground. Now you have something that reaches them.',
-    tip: 'Gunships ignore ridges. Spread missile batteries so one strike cannot take them all.',
+    tip: 'Gunships ignore ridges. Spread SAM batteries so one strike cannot take them all.',
     adds: ['sam', 'rocket'],
     ridges: [{ p: [[56, 24], [70, 28], [86, 24]], r: 7, h: 12 }, { p: [[58, 58], [74, 54], [90, 58]], r: 7, h: 12 }, { p: [[100, -4], [122, 8]], r: 9, h: 14 }, { p: [[100, 84], [124, 74]], r: 9, h: 14 }],
     woods: [[40, 10, 6], [38, 70, 6], [108, 30, 5], [110, 54, 5]],
