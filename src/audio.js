@@ -14,7 +14,7 @@ export class Sound {
     }
     if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
   }
-  apply() { if (!this.ctx) return; const t = this.ctx.currentTime; this.fx.gain.setTargetAtTime(this.opt.sfx ? .9 : 0, t, .05); this.vo.gain.setTargetAtTime(this.opt.voice ? 1.15 : 0, t, .05); this.mu.gain.setTargetAtTime(this.opt.music ? .3 : 0, t, .3); }
+  apply() { if (!this.ctx) return; const t = this.ctx.currentTime; this.fx.gain.setTargetAtTime(this.opt.sfx ? .9 : 0, t, .05); this.vo.gain.setTargetAtTime(this.opt.voice ? 1.15 : 0, t, .05); this.mu.gain.setTargetAtTime(this.opt.music ? .7 : 0, t, .3); }
   sleep(on) { if (this.ctx) (on ? this.ctx.suspend() : this.ctx.resume()).catch(() => {}); }
   async decode() {
     if (this.started) return; this.started = true;
