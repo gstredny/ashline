@@ -67,18 +67,17 @@ export class Battle {
   /** How far above the finger to aim. Nothing for a plain tap; it grows as the finger slides, so you can see what you are placing. */
   lift(e, q) { if (e.pointerType === 'mouse') return 0; if (!q) return 58; q.far = Math.max(q.far || 0, Math.hypot(q.x - q.sx, q.y - q.sy)); return Math.min(58, Math.max(0, q.far - 9) * 1.6); }
   down(e) {
-    this.app.sound.wake(); if (this.sim.over) return; const p = this.app.point(e); this.ptr.set(e.pointerId, { x: p.x, y: p.y, sx: p.x, sy: p.y, moved: false, at: performance.now() }); this.vel = [0, 0];
-    if (this.drag?.on) { this.ptr.get(e.pointerId).spare = true; return; }
+    this.app.sound.wake(); if (this.sim.over || this.drag?.on) return; const p = this.app.point(e); this.ptr.set(e.pointerId, { x: p.x, y: p.y, sx: p.x, sy: p.y, moved: false, at: performance.now() }); this.vel = [0, 0];
     if (this.ptr.size === 1) { this.pinched = false; if (this.armed) this.aimAt(p.x, p.y); else this.hold = setTimeout(() => { const q = this.ptr.get(e.pointerId); if (q && !q.moved && this.ptr.size === 1 && !this.armed) { this.box = { x: q.x, y: q.y, x1: q.x, y1: q.y }; navigator.vibrate?.(12); this.drawBox(); } }, 320); }
     else { clearTimeout(this.hold); this.box = null; this.drawBox(); this.pinched = true; if (this.armed) this.view.ghost.x = undefined; const [a, b] = [...this.ptr.values()]; this.pinch = Math.hypot(a.x - b.x, a.y - b.y); a.moved = b.moved = true; }
   }
   move(e) {
     const p = this.app.point(e), d = this.drag;
     if (d && d.id === e.pointerId) {
-      if (!d.on && Math.hypot(p.x - d.x, p.y - d.y) > 14 && (d.power ? p.y < d.y - 10 : p.x < d.x - 10)) { d.on = true; this.arm(d.kind ? { kind: d.kind } : { power: d.power }, true); }
+      if (!d.on && Math.hypot(p.x - d.x, p.y - d.y) > 14 && (d.power ? p.y < d.y - 10 : p.x < d.x - 10)) { d.on = true; this.letGo(); this.arm(d.kind ? { kind: d.kind } : { power: d.power }, true); }
       if (d.on) this.aimAt(p.x, p.y - this.lift(e)); return;
     }
-    const q = this.ptr.get(e.pointerId); if (q?.spare) return; if (!q) { if (this.armed && e.pointerType === 'mouse' && e.target === this.app.canvas) this.aimAt(p.x, p.y); return; }
+    const q = this.ptr.get(e.pointerId); if (!q) { if (this.armed && e.pointerType === 'mouse' && e.target === this.app.canvas) this.aimAt(p.x, p.y); return; }
     if (this.ptr.size === 2) { const [a, b] = [...this.ptr.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; const g0 = this.view.groundAt(mx, my); q.x = p.x; q.y = p.y; const n = Math.hypot(a.x - b.x, a.y - b.y), nx = (a.x + b.x) / 2, ny = (a.y + b.y) / 2; if (this.pinch > 20 && n > 20) this.view.zoom(this.pinch / n, nx, ny); this.pinch = n; const g1 = this.view.groundAt(nx, ny), g2 = this.view.groundAt(mx, my); if (g0 && g1 && g2) this.view.pan(g2.x - g1.x, g2.z - g1.z); return; }
     if (this.armed) { q.x = p.x; q.y = p.y; if (!this.pinched) this.aimAt(p.x, p.y - this.lift(e, q)); return; }   // after a pinch, wait until every finger is up
     if (this.box) { this.box.x1 = p.x; this.box.y1 = p.y; q.moved = true; this.drawBox(); return; }
@@ -87,12 +86,14 @@ export class Battle {
   }
   up(e, cancel) {
     const d = this.drag; if (d && d.id === e.pointerId) { this.drag = null; if (d.on) { this.skipClick = performance.now(); const p = this.app.point(e), over = this.overPanel(p.x, p.y); if (cancel || over) this.disarm(); else this.commit(true); } return; }
-    const q = this.ptr.get(e.pointerId); if (!q) return; this.ptr.delete(e.pointerId); clearTimeout(this.hold); if (q.spare) return;
+    const q = this.ptr.get(e.pointerId); if (!q) return; this.ptr.delete(e.pointerId); clearTimeout(this.hold);
     if (this.box) { const b = this.box; this.box = null; this.drawBox(); if (cancel) return; if (Math.hypot(b.x1 - b.x, b.y1 - b.y) < 12) this.tap(b.x, b.y); else this.selectBox(b); return; }   // a box nobody drew is just a slow tap
     if (cancel) return; if (this.ptr.size) { this.vel = [0, 0]; for (const o of this.ptr.values()) o.last = 0; return; }
     if (this.armed) { if (!this.pinched && this.view.ghost?.x !== undefined) this.commit(); return; }
     if (!q.moved) { this.vel = [0, 0]; this.tap(q.x, q.y); } else if (performance.now() - (q.last || 0) > 60) this.vel = [0, 0];
   }
+  /** One hand is placing something: fingers resting on the field no longer count until they are lifted and put down again. */
+  letGo() { this.ptr.clear(); clearTimeout(this.hold); this.box = null; this.drawBox(); this.vel = [0, 0]; this.pinched = false; }
   overPanel(x, y) { const r = this.app.rect($('.panel', this.el).getBoundingClientRect()); return x > r.x - 4 && y > r.y && y < r.y + r.h; }
   drawBox() { const l = this.els.lasso, b = this.box; l.hidden = !b; if (b) Object.assign(l.style, { left: Math.min(b.x, b.x1) + 'px', top: Math.min(b.y, b.y1) + 'px', width: Math.max(8, Math.abs(b.x - b.x1)) + 'px', height: Math.max(8, Math.abs(b.y - b.y1)) + 'px' }); }
   selectBox(b) {

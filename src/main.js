@@ -50,7 +50,7 @@ class App {
       const [army, field] = await Promise.all(['army', 'field'].map(async (n) => new Pack(await fetchBytes(`assets/${n}.bin`, tick))));
       this.renderer = createRenderer(this.canvas); this.lib = new Library(army, field);
       this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.battle?.ready && this.battle.pause(true, true); });
-      this.canvas.addEventListener('webglcontextrestored', () => { if (this.battle?.ready) this.battle.view.restore(); });
+      this.canvas.addEventListener('webglcontextrestored', () => { if (this.battle?.ready) this.battle.view.restore(); else this.relight = true; });
     } catch (e) { console.error(e); $('loadt').textContent = /webgl/i.test(String(e)) ? 'This browser has 3D graphics turned off, so the game cannot start.' : 'The download stopped. Check your connection, then reload the page.'; $('load').classList.add('bad'); return; }
     this.menus = new Menu(this); $('load').hidden = true; this.menu(); let last = performance.now();
     const loop = (t) => { requestAnimationFrame(loop); const dt = Math.min(.1, (t - last) / 1000); last = t; if (this.battle?.ready) { this.pace(dt); try { this.battle.frame(dt); } catch (e) { if (!this.failed) { this.failed = true; console.error(e); } } } }; requestAnimationFrame(loop);
@@ -64,8 +64,8 @@ class App {
   }
   async ground(theme) { if (!this.grounds.has(theme)) { this.grounds.clear(); this.grounds.set(theme, new Pack(await fetchBytes(`assets/ground-${theme}.bin`))); } return this.grounds.get(theme); }
   async play(i) {
-    if (this.starting || !MISSIONS[i]) return; this.starting = true; const m = MISSIONS[i]; this.leave(); this.menus.hide(); const L = $('load'); L.hidden = false; L.className = 'load mission'; L.innerHTML = `<h1>${m.name}</h1><p>${m.place}</p><p class="tip">${m.tip}</p>`;
-    try { const g = await this.ground(m.theme); await new Promise((r) => setTimeout(r, 30)); const b = this.battle = new Battle(this, m, i); await b.start(g); b.ready = true; this.quality.n = 0; L.hidden = true; this.canvas.classList.add('on'); }
+    if (this.starting || !MISSIONS[i]) return; this.starting = true; this.relight = false; const m = MISSIONS[i]; this.leave(); this.menus.hide(); const L = $('load'); L.hidden = false; L.className = 'load mission'; L.innerHTML = `<h1>${m.name}</h1><p>${m.place}</p><p class="tip">${m.tip}</p>`;
+    try { const g = await this.ground(m.theme); await new Promise((r) => setTimeout(r, 30)); const b = this.battle = new Battle(this, m, i); await b.start(g); if (this.relight) b.view.restore(); b.ready = true; this.quality.n = 0; L.hidden = true; this.canvas.classList.add('on'); }
     catch (e) { console.error(e); this.leave(); this.menu(i); this.menus.note('The mission did not load. Check your connection and try again.'); L.hidden = true; }
     this.starting = false;
   }
