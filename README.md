@@ -1,6 +1,6 @@
 # Ashline
 
-A 3D strategy game for phones, played sideways. Hold the line against the Karn Legion: place guns, command troops, call in fire support, survive the waves, upgrade, move on. Eight missions, three difficulty levels. No energy bar, no ads, nothing to buy, works with no signal once loaded.
+A 3D strategy game for phones, played sideways. Hold the line against the Karn Legion: place guns, command troops, call in fire support, survive the waves, upgrade, move on. Eight missions, three difficulty levels. No energy bar, no ads, nothing to buy, works with no signal once the title screen says it is ready.
 
 ## Play
 
@@ -16,13 +16,15 @@ Open the page on a phone, then Share > Add to Home Screen. Progress stays on tha
 
 ```
 npm start        # http://localhost:8795
-npm test         # the rules, 18 checks
+npm test         # rules, saved progress, offline file list
 node tests/balance.js 3              # win rates of simulated players, all missions
-node tests/browser/campaign.cjs      # real battles in a real browser, needs Playwright
+node tests/browser/campaign.cjs      # all eight battles in a real browser, needs Playwright
+node tests/browser/touch.cjs         # real fingers: placing, orders, buttons, sound (add: http://localhost:8795/ all upright)
+node tests/browser/offline.cjs       # no signal, bad signal, updates
 ```
 
 There is no build step. `src/sim` holds the rules and knows nothing about graphics; every number that decides a battle is in `src/sim/data.js` and every mission is in `src/sim/missions.js`. `src/render` draws, `src/ui` is the interface. `tools/` is how the art and sound were made (Blender as a Python module, a small fluid solver, and an audio mixer); its output is already in `assets/`.
 
-If you change anything in `assets/`, raise the number in `ART` at the top of `sw.js`, or phones that already have the game will keep the old files.
+After changing anything the page loads, run `node tools/offline.mjs`. It writes the file list phones use to update themselves; `npm test` fails if you forget. On `localhost` the saved copy is switched off so you always see your changes; add `?sw` to the address to try offline play there.
 
 See [CREDITS.md](CREDITS.md).

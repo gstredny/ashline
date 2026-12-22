@@ -1,12 +1,25 @@
 // Progress, kept on this phone.
 import { MISSIONS } from './sim/missions.js';
-import { UPGRADES, UPGRADE_COST, GENERALS } from './sim/data.js';
+import { UPGRADES, UPGRADE_COST, GENERALS, DIFFICULTY } from './sim/data.js';
 const KEY = 'ashline.1';
 const fresh = () => ({ best: {}, up: {}, general: 'ortega', difficulty: 'normal', music: true, sfx: true, voice: true, sharp: 'auto', seen: {} });
 
+/** Keeps only what makes sense, so a damaged save can never stop the game from opening. */
+const clean = (s) => {
+  const d = fresh(), obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}), whole = (v, max) => (Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : 0), has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k); s = obj(s);
+  for (const m of MISSIONS) { const b = obj(obj(s.best)[m.id]), n = whole(b.stars, 3); if (n) d.best[m.id] = { stars: n, diff: has(DIFFICULTY, b.diff) ? b.diff : 'normal' }; }
+  for (const k in UPGRADES) { const n = whole(obj(s.up)[k], 3); if (n) d.up[k] = n; }
+  if (has(GENERALS, s.general)) d.general = s.general; if (has(DIFFICULTY, s.difficulty)) d.difficulty = s.difficulty; if (['auto', 'high', 'low'].includes(s.sharp)) d.sharp = s.sharp;
+  for (const k of ['music', 'sfx', 'voice']) if (typeof s[k] === 'boolean') d[k] = s[k]; for (const [k, v] of Object.entries(obj(s.seen))) if (v) d.seen[k] = 1;
+  return d;
+};
+
 export const store = {
   d: fresh(), kept: true,
-  load() { try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && typeof s === 'object') this.d = { ...fresh(), ...s }; } catch { this.kept = false; } return this; },
+  load() {
+    let s = null, t = null; try { t = localStorage.getItem(KEY); } catch { this.kept = false; } try { s = JSON.parse(t || 'null'); } catch { /* unreadable: start fresh */ }
+    this.d = clean(s); if (this.spent > this.earned) this.d.up = {}; if (this.wins < GENERALS[this.d.general].unlock) this.d.general = 'ortega'; return this;
+  },
   save() { try { localStorage.setItem(KEY, JSON.stringify(this.d)); } catch { this.kept = false; } },
   stars(id) { return this.d.best[id]?.stars || 0; },
   won(i) { return this.stars(MISSIONS[i]?.id) > 0; },

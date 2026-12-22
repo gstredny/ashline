@@ -16,7 +16,7 @@ function scrolling(mat) {
 
 export class Kind {
   constructor(scene, model, mat, trackMat, max, shadows = true) {
-    this.max = max; this.n = 0; this.points = model.points; this.parts = {};
+    this.scene = scene; this.max = max; this.n = 0; this.points = model.points; this.parts = {};
     for (const [name, p] of Object.entries(model.parts)) {
       const track = name === 'track', geo = p.geo, im = new THREE.InstancedMesh(geo, track ? trackMat : mat, max);
       if (track) { this.roll = new THREE.InstancedBufferAttribute(new Float32Array(max), 1); this.roll.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('iRoll', this.roll); }
@@ -29,7 +29,7 @@ export class Kind {
   begin() { this.n = 0; }
   /** base: Matrix4 for the hull. o: { turret, pitch, recoil, rotor, tint, roll, pop } */
   put(base, o) {
-    const i = this.n; if (i >= this.max) return; this.n++;
+    if (this.n >= this.max) this.grow(); const i = this.n++;
     for (const name in this.parts) {
       const { im, pivot } = this.parts[name];
       if (name === 'hull' || name === 'track') { L.makeTranslation(pivot.x, pivot.y, pivot.z); M.multiplyMatrices(base, L); }
@@ -52,6 +52,12 @@ export class Kind {
   end() {
     for (const k in this.parts) { const { im } = this.parts[k]; im.count = this.n; im.visible = this.n > 0; if (this.n) { im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; } }
     if (this.roll && this.n) this.roll.needsUpdate = true;
+  }
+  /** More of them than expected: make room, so nothing on the field is ever invisible. */
+  grow() {
+    const max = this.max * 2, more = (a, n) => { const b = new THREE.InstancedBufferAttribute(new Float32Array(max * n), n); b.array.set(a.array); b.setUsage(THREE.DynamicDrawUsage); return b; };
+    for (const k in this.parts) { const p = this.parts[k], old = p.im, im = new THREE.InstancedMesh(old.geometry, old.material, 0); im.instanceMatrix = more(old.instanceMatrix, 16); im.instanceColor = more(old.instanceColor, 3); im.frustumCulled = false; im.castShadow = old.castShadow; im.receiveShadow = true; this.scene.remove(old); old.dispose(); this.scene.add(im); p.im = im; if (k === 'track') { this.roll = more(this.roll, 1); im.geometry.dispose(); im.geometry.setAttribute('iRoll', this.roll); } }
+    this.max = max;
   }
   /** World position of a muzzle. */
   muzzle(base, o, second, out) {

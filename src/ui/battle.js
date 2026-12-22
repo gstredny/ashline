@@ -64,11 +64,13 @@ export class Battle {
     const card = e.target.closest('.card'), pow = e.target.closest('.pow'); if (!card && !pow) return; const p = this.app.point(e);
     this.drag = { id: e.pointerId, kind: card?.dataset.kind, power: pow?.dataset.power, x: p.x, y: p.y, on: false, el: card || pow }; try { (card || pow).releasePointerCapture(e.pointerId); } catch { /* not captured */ }
   }
-  lift(e) { return e.pointerType === 'mouse' ? 0 : 58; }
+  /** How far above the finger to aim. Nothing for a plain tap; it grows as the finger slides, so you can see what you are placing. */
+  lift(e, q) { if (e.pointerType === 'mouse') return 0; if (!q) return 58; q.far = Math.max(q.far || 0, Math.hypot(q.x - q.sx, q.y - q.sy)); return Math.min(58, Math.max(0, q.far - 9) * 1.6); }
   down(e) {
     this.app.sound.wake(); if (this.sim.over) return; const p = this.app.point(e); this.ptr.set(e.pointerId, { x: p.x, y: p.y, sx: p.x, sy: p.y, moved: false, at: performance.now() }); this.vel = [0, 0];
-    if (this.ptr.size === 1) { if (this.armed) this.aimAt(p.x, p.y - this.lift(e)); else this.hold = setTimeout(() => { const q = this.ptr.get(e.pointerId); if (q && !q.moved && this.ptr.size === 1 && !this.armed) { this.box = { x: q.x, y: q.y, x1: q.x, y1: q.y }; navigator.vibrate?.(12); this.drawBox(); } }, 320); }
-    else { clearTimeout(this.hold); this.box = null; this.drawBox(); if (this.armed) this.view.ghost.x = undefined; const [a, b] = [...this.ptr.values()]; this.pinch = Math.hypot(a.x - b.x, a.y - b.y); a.moved = b.moved = true; }
+    if (this.drag?.on) { this.ptr.get(e.pointerId).spare = true; return; }
+    if (this.ptr.size === 1) { this.pinched = false; if (this.armed) this.aimAt(p.x, p.y); else this.hold = setTimeout(() => { const q = this.ptr.get(e.pointerId); if (q && !q.moved && this.ptr.size === 1 && !this.armed) { this.box = { x: q.x, y: q.y, x1: q.x, y1: q.y }; navigator.vibrate?.(12); this.drawBox(); } }, 320); }
+    else { clearTimeout(this.hold); this.box = null; this.drawBox(); this.pinched = true; if (this.armed) this.view.ghost.x = undefined; const [a, b] = [...this.ptr.values()]; this.pinch = Math.hypot(a.x - b.x, a.y - b.y); a.moved = b.moved = true; }
   }
   move(e) {
     const p = this.app.point(e), d = this.drag;
@@ -76,19 +78,19 @@ export class Battle {
       if (!d.on && Math.hypot(p.x - d.x, p.y - d.y) > 14 && (d.power ? p.y < d.y - 10 : p.x < d.x - 10)) { d.on = true; this.arm(d.kind ? { kind: d.kind } : { power: d.power }, true); }
       if (d.on) this.aimAt(p.x, p.y - this.lift(e)); return;
     }
-    const q = this.ptr.get(e.pointerId); if (!q) { if (this.armed && e.pointerType === 'mouse' && e.target === this.app.canvas) this.aimAt(p.x, p.y); return; }
+    const q = this.ptr.get(e.pointerId); if (q?.spare) return; if (!q) { if (this.armed && e.pointerType === 'mouse' && e.target === this.app.canvas) this.aimAt(p.x, p.y); return; }
     if (this.ptr.size === 2) { const [a, b] = [...this.ptr.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; const g0 = this.view.groundAt(mx, my); q.x = p.x; q.y = p.y; const n = Math.hypot(a.x - b.x, a.y - b.y), nx = (a.x + b.x) / 2, ny = (a.y + b.y) / 2; if (this.pinch > 20 && n > 20) this.view.zoom(this.pinch / n, nx, ny); this.pinch = n; const g1 = this.view.groundAt(nx, ny), g2 = this.view.groundAt(mx, my); if (g0 && g1 && g2) this.view.pan(g2.x - g1.x, g2.z - g1.z); return; }
-    if (this.armed) { q.x = p.x; q.y = p.y; this.aimAt(p.x, p.y - this.lift(e)); return; }
+    if (this.armed) { q.x = p.x; q.y = p.y; if (!this.pinched) this.aimAt(p.x, p.y - this.lift(e, q)); return; }   // after a pinch, wait until every finger is up
     if (this.box) { this.box.x1 = p.x; this.box.y1 = p.y; q.moved = true; this.drawBox(); return; }
     if (!q.moved && Math.hypot(p.x - q.sx, p.y - q.sy) < 9) return; if (!q.moved) { q.moved = true; q.x = p.x; q.y = p.y; clearTimeout(this.hold); return; }
     const a = this.view.groundAt(q.x, q.y), b = this.view.groundAt(p.x, p.y), now = performance.now(), dt = Math.max(4, now - (q.last || now - 16)) / 1000; q.last = now; if (a && b) { this.view.pan(a.x - b.x, a.z - b.z); this.vel = [this.vel[0] * .6 + (a.x - b.x) / dt * .4, this.vel[1] * .6 + (a.z - b.z) / dt * .4]; } q.x = p.x; q.y = p.y;
   }
   up(e, cancel) {
-    const d = this.drag; if (d && d.id === e.pointerId) { this.drag = null; if (d.on) { this.skipClick = performance.now(); const p = this.app.point(e), over = this.overPanel(p.x, p.y); if (cancel || over) this.disarm(); else this.commit(); } return; }
-    const q = this.ptr.get(e.pointerId); if (!q) return; this.ptr.delete(e.pointerId); clearTimeout(this.hold);
-    if (this.box) { const b = this.box; this.box = null; this.drawBox(); if (!cancel) this.selectBox(b); return; }
+    const d = this.drag; if (d && d.id === e.pointerId) { this.drag = null; if (d.on) { this.skipClick = performance.now(); const p = this.app.point(e), over = this.overPanel(p.x, p.y); if (cancel || over) this.disarm(); else this.commit(true); } return; }
+    const q = this.ptr.get(e.pointerId); if (!q) return; this.ptr.delete(e.pointerId); clearTimeout(this.hold); if (q.spare) return;
+    if (this.box) { const b = this.box; this.box = null; this.drawBox(); if (cancel) return; if (Math.hypot(b.x1 - b.x, b.y1 - b.y) < 12) this.tap(b.x, b.y); else this.selectBox(b); return; }   // a box nobody drew is just a slow tap
     if (cancel) return; if (this.ptr.size) { this.vel = [0, 0]; for (const o of this.ptr.values()) o.last = 0; return; }
-    if (this.armed) { if (this.view.ghost?.x !== undefined) this.commit(); return; }
+    if (this.armed) { if (!this.pinched && this.view.ghost?.x !== undefined) this.commit(); return; }
     if (!q.moved) { this.vel = [0, 0]; this.tap(q.x, q.y); } else if (performance.now() - (q.last || 0) > 60) this.vel = [0, 0];
   }
   overPanel(x, y) { const r = this.app.rect($('.panel', this.el).getBoundingClientRect()); return x > r.x - 4 && y > r.y && y < r.y + r.h; }
@@ -100,7 +102,7 @@ export class Battle {
   }
   tap(x, y) {
     const v = this.view, s = this.sim, troops = [...v.selected].map((i) => s.get(i)).filter((e) => e && !e.still), foe = v.pick(x, y, 1), mine = v.pick(x, y, 0);
-    if (foe && troops.length) { s.cmd({ t: 'attack', ids: troops.map((e) => e.id), target: foe.id }); v.pings.push({ x: foe.x, z: foe.z, r: foe.def.r + 2, t: 0, d: .7, c: [1, .32, .2], shrink: 1 }); this.ack(troops[0], true); return; }
+    if (foe && troops.length) { const r = s.cmd({ t: 'attack', ids: troops.map((e) => e.id), target: foe.id }); if (!r.ok) { this.deny(r.why); return; } v.pings.push({ x: foe.x, z: foe.z, r: foe.def.r + 2, t: 0, d: .7, c: [1, .32, .2], shrink: 1 }); this.ack(troops[0], true); return; }
     if (mine) {
       const now = performance.now(); if (this.lastTap?.id === mine.id && now - this.lastTap.at < 380 && !mine.still) { this.select(s.ents.filter((e) => e.kind === mine.kind && e.side === 0).map((e) => e.id)); this.lastTap = null; return; }
       this.lastTap = { id: mine.id, at: now }; if (v.selected.size === 1 && v.selected.has(mine.id)) return; this.select([mine.id]); return;
@@ -122,14 +124,14 @@ export class Battle {
     if (a.kind && UNITS[a.kind].build === 'def') { const k = this.sim.check(a.kind, g.x, g.z); G.x = k.x ?? g.x; G.z = k.z ?? g.z; G.ok = k.ok; G.why = k.why; }
     else { G.x = Math.max(2, Math.min(W - 2, g.x)); G.z = Math.max(2, Math.min(H - 2, g.z)); G.ok = !a.kind || !this.sim.terrain.blocked(G.x, G.z); G.why = 'Ground is blocked'; }
   }
-  commit() {
+  commit(dragged) {
     const a = this.armed, g = this.view.ghost, s = this.sim; if (!a || !g || g.x === undefined) { this.disarm(); return; }
-    if (!g.ok) { this.deny(g.why); if (this.dragWas !== a) { g.x = undefined; } this.disarm(); return; }
+    if (!g.ok) { this.deny(g.why); this.disarm(); return; }
     const r = a.power ? s.cmd({ t: 'power', key: a.power, x: g.x, z: g.z }) : s.cmd({ t: UNITS[a.kind].build === 'def' ? 'build' : 'train', kind: a.kind, x: g.x, z: g.z });
     if (!r.ok) { this.deny(r.why); this.disarm(); return; }
     if (a.power) { this.app.sound.say('v_' + a.power, { gap: 2, force: true }); this.disarm(); return; }
     this.app.sound.play(UNITS[a.kind].build === 'def' ? 'place' : 'click', .9); if (UNITS[a.kind].build === 'troop') s.rally = [g.x, g.z];
-    if (a.kind === 'barricade' && s.money >= s.cost('barricade') && !this.drag) { g.x = undefined; } else this.disarm();
+    if (a.kind === 'barricade' && s.money >= s.cost('barricade') && !dragged) { g.x = undefined; } else this.disarm();
   }
   disarm() { this.armed = null; this.view.ghost = null; this.els.aim.hidden = true; this.mark(); }
   mark() { for (const c of this.cards) c.classList.toggle('on', this.armed?.kind === c.dataset.kind); for (const c of this.pows) c.classList.toggle('on', this.armed?.power === c.dataset.power); }
@@ -182,7 +184,7 @@ export class Battle {
     const v = this.view, S = this.sim, el = this.els.pick, es = [...v.selected].map((i) => S.get(i)).filter(Boolean); if (!es.length) { el.hidden = true; this.pickKey = ''; return; }
     let h, key;
     if (es.length === 1) {
-      const e = es[0], d = e.def, up = d.build === 'def' && e.wp.length && e.ready && e.level < 3 && e.side === 0 && S.upgradeCost(e), fix = e.side === 0 && e.ready && e.hp < e.max * .97 && e.fix <= 0 && (e.still || d.veh) ? S.repairCost(e) : 0, sell = e.side === 0 && e !== S.hq ? S.refund(e) : 0; key = [e.id, e.level, e.rank, up, fix && Math.ceil(fix / 10), sell, up && S.money >= up, fix && S.money >= fix, Math.ceil(e.hp / 20)].join();
+      const e = es[0], d = e.def, up = d.build === 'def' && e.wp.length && e.ready && e.level < 3 && e.side === 0 && S.upgradeCost(e), fix = e.side === 0 && e.ready && e.hp < e.max * .97 && !(e.fix > 0) && (e.still || d.veh) ? S.repairCost(e) : 0, sell = e.side === 0 && e !== S.hq ? S.refund(e) : 0; key = [e.id, e.level, e.rank, up, fix && Math.ceil(fix / 10), sell, up && S.money >= up, fix && S.money >= fix, Math.ceil(e.hp / 20)].join();
       if (key === this.pickKey) return; h = `<div class="who"><b>${d.name}</b><small>${Math.ceil(e.hp)} / ${Math.round(e.max)}${e.level > 1 ? ` · Level ${e.level}` : ''}${e.rank ? (e.rank > 1 ? ' · Elite' : ' · Veteran') : ''}</small></div>${up ? `<button data-do="up" ${S.money < up ? 'class="poor"' : ''}>${icon('up')}<span>Upgrade</span><em>${up}</em></button>` : ''}${fix ? `<button data-do="fix" ${S.money < fix ? 'class="poor"' : ''}>${icon('repair')}<span>Repair</span><em>${fix}</em></button>` : ''}${!e.still ? `<button data-do="halt">${icon('stop')}<span>Stop</span></button>` : ''}${sell && e.still ? `<button data-do="sell">${icon('sell')}<span>Sell</span><em>+${sell}</em></button>` : ''}<button data-do="none" class="x" aria-label="Deselect">${icon('close')}</button>`;
     } else { const n = {}; for (const e of es) n[e.def.name] = (n[e.def.name] || 0) + 1; key = JSON.stringify(n); if (key === this.pickKey) return; h = `<div class="who"><b>${es.length} selected</b><small>${Object.entries(n).map(([k, c]) => `${c} ${k}`).join(', ')}</small></div><button data-do="halt">${icon('stop')}<span>Stop</span></button><button data-do="none" class="x" aria-label="Deselect">${icon('close')}</button>`; }
     this.pickKey = key; el.innerHTML = h; el.hidden = false;

@@ -42,8 +42,8 @@ export class Sound {
   }
   quiet() { for (const n in this.loops) { const l = this.loops[n]; l.g.gain.setTargetAtTime(0, this.ctx.currentTime, .2); l.s.stop(this.ctx.currentTime + 1); } this.loops = {}; }
   async music(n) {
-    this.want = n; if (!this.ctx || this.track?.n === n) return; const old = this.track, c = this.ctx; this.track = { n };
-    if (old?.g) { old.g.gain.setTargetAtTime(0, c.currentTime, .6); old.s.stop(c.currentTime + 3); }
-    try { const b = await c.decodeAudioData((await fetchBytes(`assets/audio/${n}.mp3`)).slice(0)); if (this.track.n !== n) return; const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true; g.gain.value = 0; g.gain.setTargetAtTime(1, c.currentTime, 1); s.connect(g); g.connect(this.mu); s.start(); this.track = { n, s, g }; } catch { this.track = null; }
+    this.want = n; if (!this.ctx || this.track?.n === n) return; const old = this.track, c = this.ctx, mine = this.track = { n };   // whoever is still this.track when the file arrives may play
+    if (old?.s) { old.g.gain.setTargetAtTime(0, c.currentTime, .6); old.s.stop(c.currentTime + 3); }
+    try { const b = await c.decodeAudioData((await fetchBytes(`assets/audio/${n}.mp3`)).slice(0)); if (this.track !== mine) return; const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true; g.gain.value = 0; g.gain.setTargetAtTime(1, c.currentTime, 1); s.connect(g); g.connect(this.mu); s.start(); Object.assign(mine, { s, g }); } catch { if (this.track === mine) this.track = null; }
   }
 }

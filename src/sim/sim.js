@@ -3,7 +3,7 @@ import { UNITS, VS, TPS, LEVEL, RANKS, POWERS, DIFFICULTY } from './data.js';
 import { Terrain, flowField, findPath, lineDist, CELL, GW, GH } from './terrain.js';
 import { W, H } from './missions.js';
 
-const DT = 1 / TPS;
+const DT = 1 / TPS, RANK_HP = 1.15;
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 const turn = (a, b, m) => { const d = wrap(b - a); return a + Math.max(-m, Math.min(m, d)); };
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -60,7 +60,7 @@ export class Sim {
     const a = side === 1 ? Math.PI : 0;
     const e = {
       id: this.id++, kind, def, side, x, z, px: x, pz: z, a, pa: a, ta: a, pta: a, hp, max: hp, still: !def.speed, ready: true, v: 0, supp: 0, idle: 0,
-      level: 1, rank: 0, xp: 0, wp: def.weapons.map((w) => ({ w, cd: this.rnd() * .6, left: 0, gap: 0, target: 0 })), target: 0, path: null, order: null, lane: 0, hurt: -99, ...o,
+      level: 1, rank: 0, xp: 0, fix: 0, wp: def.weapons.map((w) => ({ w, cd: this.rnd() * .6, left: 0, gap: 0, target: 0 })), target: 0, path: null, order: null, lane: 0, hurt: -99, ...o,
     };
     this.ents.push(e); this.map.set(e.id, e);
     return e;
@@ -167,8 +167,9 @@ export class Sim {
     }
     if (c.t === 'attack') {
       const t = this.get(c.target); if (!t) return no('');
-      for (const i of c.ids) { const e = this.get(i); if (e && e.side === 0) { e.order = t.id; e.path = null; } }
-      return { ok: true };
+      const es = c.ids.map((i) => this.get(i)).filter((e) => e && e.side === 0 && e.wp.length && (t.def.fly ? e.wp[0].w.air : e.wp[0].w.ground));   // a tank cannot chase a helicopter
+      for (const e of es) { e.order = t.id; e.path = null; }
+      return es.length ? { ok: true, ids: es.map((e) => e.id) } : no(t.def.fly ? 'Cannot hit aircraft' : 'Cannot hit that');
     }
     const e = c.id && this.get(c.id);
     if (c.t === 'sell' && e && e.side === 0 && e !== this.hq) {
@@ -178,7 +179,7 @@ export class Sim {
       if (e.level >= 3) return no('Fully upgraded');
       const cost = this.upgradeCost(e); if (this.money < cost) return no('Not enough supplies');
       this.money -= cost; this.spent += cost; e.paid += cost; e.level++;
-      const f = e.hp / e.max; e.max = e.def.hp * this.mod.wall * (1 + LEVEL.hp * (e.level - 1)); e.hp = Math.min(e.max, e.max * f + e.max * .15);
+      const f = e.hp / e.max; e.max = e.def.hp * this.mod.wall * (1 + LEVEL.hp * (e.level - 1)) * RANK_HP ** e.rank; e.hp = Math.min(e.max, e.max * f + e.max * .15);
       this.ev('upgraded', { id: e.id, x: e.x, z: e.z }); return { ok: true };
     }
     if (c.t === 'repair' && e && e.side === 0 && e.hp < e.max - 1) {
@@ -197,7 +198,8 @@ export class Sim {
     }
     return no('');
   }
-  refund(e) { return Math.round((this.t - (e.born ?? -99) < 4 ? 1 : .6) * (e.paid || 0) * (.4 + .6 * e.hp / e.max)); }
+  /** Everything back for the first four seconds, so a slip of the finger costs nothing. After that, by condition. */
+  refund(e) { return Math.round((e.paid || 0) * (this.t - (e.born ?? -99) < 4 ? 1 : .6 * (.4 + .6 * e.hp / e.max))); }
   upgradeCost(e) { return Math.round(e.def.cost * LEVEL.cost[e.level - 1] * this.mod.defCost); }
   repairCost(e) { return Math.max(5, Math.round((1 - e.hp / e.max) * (e === this.hq ? 500 : (e.paid || e.def.cost || 300)) * .45)); }
 
@@ -373,7 +375,7 @@ export class Sim {
     const wall = this.struct[Math.floor(az / CELL) * GW + Math.floor(ax / CELL)];
     if (wall && this.get(wall)) {
       if (e.wp[0] && e.wp[0].left <= 0 && (!t || t.kind === 'barricade' || t.id === wall)) { const s = this.get(wall); if (this.canHit(e, d.weapons[0], s) || d.weapons[0].min) { e.wp[0].target = wall; e.target = wall; } }
-      if (d.boss) { const s = this.get(wall); if (s !== this.hq) this.hit(s, 260 * DT, e); sp *= .8; } else sp = 0;
+      if (d.boss) { const s = this.get(wall); if (s !== this.hq) this.hit(s, 260 * DT, e); sp *= .8; } else { sp = 0; if (d.weapons[0].min) { const s = this.get(wall); if (dist(e, s) < d.weapons[0].min) this.hit(s, 45 * DT, e); } }   // too close to shell it: ram it
     }
     this.drive(e, want, sp);
   }
@@ -522,7 +524,7 @@ export class Sim {
       this.kills++; this.money += t.def.bounty;
       if (by && by.hp > 0 && by.def.cost && by !== this.hq) {
         by.xp += t.def.bounty * 4;
-        while (by.rank < 2 && by.xp > by.def.cost * RANKS[by.rank]) { by.rank++; const f = by.hp / by.max; by.max *= 1.15; by.hp = by.max * Math.min(1, f + .25); this.ev('rank', { id: by.id, rank: by.rank, x: by.x, z: by.z }); }
+        while (by.rank < 2 && by.xp > by.def.cost * RANKS[by.rank]) { by.rank++; const f = by.hp / by.max; by.max *= RANK_HP; by.hp = by.max * Math.min(1, f + .25); this.ev('rank', { id: by.id, rank: by.rank, x: by.x, z: by.z }); }
       }
     } else if (t !== this.hq && t.kind !== 'mine') { this.lost++; this.ev('lost', { kind: t.kind, x: t.x, z: t.z }); }
   }

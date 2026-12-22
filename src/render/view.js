@@ -42,9 +42,7 @@ export class View {
     renderer.toneMappingExposure = T.expo; scene.background = new THREE.Color(T.fog); scene.fog = new THREE.Fog(T.fog, 120, 290);
     const L = await lib.misc(), names = ['command', 'mgnest', 'atgun', 'howitzer', 'sam', 'rail', 'barricade', 'depot', 'mine', 'warden', 'lynx', 'raider', 'jackal', 'boar', 'mammoth', 'hailstorm', 'vulture', 'wasp', 'goliath', 'colossus', 'falcon'], need = new Set(['command', 'falcon', 'warden', ...sim.m.waves.flat().map((w) => w[0]), ...(sim.kinds || [...names, 'rifle', 'rocket', 'conscript', 'breaker'])]);
     // light
-    const raw = new Uint16Array(lib.field.bytes('env.' + T.env)), h = Math.sqrt(raw.length / 8) | 0, env = new THREE.DataTexture(raw, h * 2, h, THREE.RGBAFormat, THREE.HalfFloatType); env.mapping = THREE.EquirectangularReflectionMapping; env.flipY = false; env.minFilter = env.magFilter = THREE.LinearFilter; env.needsUpdate = true;
-    const flip = new Uint16Array(raw.length); for (let y = 0; y < h; y++) flip.set(raw.subarray(y * h * 8, (y + 1) * h * 8), (h - 1 - y) * h * 8); env.image.data = flip;
-    const pm = new THREE.PMREMGenerator(renderer); this.env = pm.fromEquirectangular(env); scene.environment = this.env.texture; scene.environmentIntensity = T.night ? 3 : .8; pm.dispose(); env.dispose();
+    this.sky = new Uint16Array(lib.field.bytes('env.' + T.env)); this.light(); scene.environmentIntensity = T.night ? 3 : .8;
     const sun = this.sun = new THREE.DirectionalLight(T.sun, T.sunI); sun.castShadow = true; const s = sun.shadow; s.mapSize.set(quality.high ? 2048 : 1024, quality.high ? 2048 : 1024); s.bias = -.0007; s.normalBias = .05; s.camera.near = 10; s.camera.far = 260; scene.add(sun, sun.target);
     scene.add(new THREE.HemisphereLight(T.sky, T.earth, T.hemi));
     if (T.night) { const l = new THREE.PointLight('#ffd9a0', 900, 42, 1.6); l.position.set(sim.m.hq[0] + 3, 9, sim.m.hq[1]); scene.add(l); }
@@ -60,6 +58,15 @@ export class View {
     await this.dress(lib, T);
     renderer.compile(scene, this.cam);
   }
+
+  /** Light from the sky, worked out on the graphics chip from a small picture. */
+  light() {
+    const raw = this.sky, h = Math.sqrt(raw.length / 8) | 0, flip = new Uint16Array(raw.length); for (let y = 0; y < h; y++) flip.set(raw.subarray(y * h * 8, (y + 1) * h * 8), (h - 1 - y) * h * 8);
+    const env = new THREE.DataTexture(flip, h * 2, h, THREE.RGBAFormat, THREE.HalfFloatType); env.mapping = THREE.EquirectangularReflectionMapping; env.flipY = false; env.minFilter = env.magFilter = THREE.LinearFilter; env.needsUpdate = true;
+    const pm = new THREE.PMREMGenerator(this.r); this.env?.dispose(); this.env = pm.fromEquirectangular(env); this.scene.environment = this.env.texture; pm.dispose(); env.dispose();
+  }
+  /** The phone took the graphics memory away and gave it back. Pictures reload by themselves; what was painted here must be painted again. */
+  restore() { this.light(); this.ground.repaint(); this.place(0); }
 
   // ------------------------------------------------------------ scenery
   async dress(lib, T) {
@@ -103,7 +110,7 @@ export class View {
       (this.own ||= []).push(map); const mat = new THREE.MeshBasicMaterial({ map, color: new THREE.Color(tt).multiplyScalar(n === 'dead' ? 2.4 : 1), alphaTest: n === 'dead' ? .2 : .38, alphaToCoverage: true, side: THREE.DoubleSide }); mat.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float iV;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x = (vMapUv.x + iV) * .25;'); };
       const im = new THREE.InstancedMesh(g, mat, list.length), up = new THREE.Vector3(0, Math.cos(PITCH), -Math.sin(PITCH)), nrm = new THREE.Vector3(0, Math.sin(PITCH), Math.cos(PITCH)), rot = new THREE.Matrix4().makeRotationX(-PITCH), shadows = [];
       list.forEach(([x, z, s, v], i) => { const c = P.set(x, this.y(x, z) - .1, z).addScaledVector(up, (j.size / 2 - j.base) * s).addScaledVector(nrm, j.half * .55 * s); M.copy(rot).scale(R.set(j.size * s, j.size * s, 1)).setPosition(c); im.setMatrixAt(i, M); vw[i] = v; shadows.push([x, z, j.shadow * s, v]); if (s < 2 && j.size * s < 6) this.loose.push([im, i, x, z]); });
-      im.frustumCulled = false; scene.add(im); if (!T.night) this.ground.stamps.shadows(this.r, this.ground.rt, sh, shadows); sh.dispose();
+      im.frustumCulled = false; scene.add(im); if (!T.night) this.ground.shade(sh, shadows); else sh.dispose();
     }));
   }
 

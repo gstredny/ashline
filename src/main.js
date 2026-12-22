@@ -9,6 +9,8 @@ import { Sound } from './audio.js';
 import { store } from './save.js';
 
 const $ = (i) => document.getElementById(i), TOTAL = 12.7e6;
+// On a computer running the source, files must not come from a saved copy. Add ?sw to the address to test offline play there.
+const SW = 'serviceWorker' in navigator && window.top === window && location.protocol.startsWith('http') && (!/^(localhost|127\.|\[::1)/.test(location.hostname) || /[?&]sw\b/.test(location.search)) ? navigator.serviceWorker : null;
 
 class App {
   constructor() {
@@ -16,7 +18,7 @@ class App {
     this.quality = { high: this.store.d.sharp !== 'low', ratio: 1 }; this.fit();
     for (const e of ['resize', 'orientationchange']) window.addEventListener(e, () => { this.fit(); setTimeout(() => this.fit(), 250); });
     document.addEventListener('visibilitychange', () => { const h = document.hidden; this.sound.sleep(h); if (h && this.battle?.ready) this.battle.pause(true, true); });
-    window.addEventListener('pointerdown', () => this.sound.wake(), { capture: true });
+    for (const e of ['pointerdown', 'pointerup', 'touchend', 'click']) window.addEventListener(e, () => this.sound.wake(), { capture: true });   // iPhones only accept some of these
     for (const e of ['gesturestart', 'dblclick']) document.addEventListener(e, (v) => v.preventDefault(), { passive: false });
     document.addEventListener('touchmove', (e) => { if (!e.target.closest?.('.scroll')) e.preventDefault(); }, { passive: false });
   }
@@ -31,16 +33,28 @@ class App {
   generalPower() { return GENERALS[this.store.d.general].power; }
   toggle(k) { this.store.d[k] = !this.store.d[k]; this.store.save(); this.sound.apply(); }
 
+  /** A newer version that finished downloading last time is switched on here, before anything has loaded. */
+  async swap() {
+    try { const r = await SW?.getRegistration(); if (!r?.waiting || !SW.controller) return false; const done = await new Promise((ok) => { SW.addEventListener('controllerchange', () => ok(true), { once: true }); setTimeout(() => ok(false), 3000); r.waiting.postMessage('use'); }); if (done) location.reload(); return done; } catch { return false; }
+  }
+  /** Puts the whole game on the phone in the background, and tries again if the signal drops. */
+  async keep() {
+    if (!SW) return; const say = (s) => { if (this.offline === s) return; this.offline = s; this.menus.offline(); }; SW.ready.then(() => say('ready')); if (!SW.controller) say('saving');
+    const go = async () => { let r; try { r = await SW.register('sw.js', { updateViaCache: 'none' }); } catch { /* no signal */ } const w = r?.installing; if (w) await new Promise((ok) => w.addEventListener('statechange', () => { if (w.state !== 'installing') ok(); })); if (this.offline !== 'ready' && !r?.active && !r?.waiting) setTimeout(go, 20000); }; go();
+  }
+
   async boot() {
+    if (await this.swap()) return;
     let got = 0; const tick = (n) => { got += n; $('bar').style.width = Math.min(100, got / TOTAL * 100) + '%'; };
     try {
       const [army, field] = await Promise.all(['army', 'field'].map(async (n) => new Pack(await fetchBytes(`assets/${n}.bin`, tick))));
       this.renderer = createRenderer(this.canvas); this.lib = new Library(army, field);
       this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.battle?.ready && this.battle.pause(true, true); });
+      this.canvas.addEventListener('webglcontextrestored', () => { if (this.battle?.ready) this.battle.view.restore(); });
     } catch (e) { console.error(e); $('loadt').textContent = /webgl/i.test(String(e)) ? 'This browser has 3D graphics turned off, so the game cannot start.' : 'The download stopped. Check your connection, then reload the page.'; $('load').classList.add('bad'); return; }
     this.menus = new Menu(this); $('load').hidden = true; this.menu(); let last = performance.now();
     const loop = (t) => { requestAnimationFrame(loop); const dt = Math.min(.1, (t - last) / 1000); last = t; if (this.battle?.ready) { this.pace(dt); try { this.battle.frame(dt); } catch (e) { if (!this.failed) { this.failed = true; console.error(e); } } } }; requestAnimationFrame(loop);
-    if ('serviceWorker' in navigator && window.top === window && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+    this.keep();
   }
   /** Lowers sharpness if this phone cannot keep up, and puts it back if that did not help. */
   pace(dt) {

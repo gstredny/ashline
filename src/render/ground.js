@@ -39,7 +39,7 @@ export class Ground {
 
     // the damage layer: red scorch, green churned earth, blue tree shadow, alpha crater depth
     const k = q.high ? 14 : 9; this.rt = new THREE.WebGLRenderTarget(W * k, H * k, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); this.rt.texture.anisotropy = 4;
-    this.stamps = new Stamps(W, H); this.stamps.clear(renderer, this.rt);
+    this.stamps = new Stamps(W, H); this.stamps.clear(renderer, this.rt); this.shades = [];
     const c = (s) => new THREE.Color(s), U = { uDam: { value: this.rt.texture }, uScale: { value: new THREE.Vector4(...theme.scale) }, uSnow: { value: theme.snow || 0 }, uSat: { value: theme.sat }, uZone: { value: new THREE.Vector4(0, 0, 0, 0) } };
     for (let i = 0; i < 4; i++) { U['uC' + i] = { value: tex[i].c }; U['uN' + i] = { value: tex[i].n }; U['uT' + i] = { value: c(theme.tint[i]) }; }
     this.U = U;
@@ -115,14 +115,18 @@ vec3 gN; vec4 gDam;`)
   crater(x, z, r) { this.stamps.add(x, z, r, r, Math.random() * 6.3, 1, 1, 0); }
   tread(x, z, a, w) { this.stamps.add(x, z, .55, w, a, 2, .3, 0); }
   churn(x, z, r, a = .5) { this.stamps.add(x, z, r, r, Math.random() * 6.3, 3, a, 0); }
+  /** Tree shadows, printed once. */
+  shade(tex, list) { this.shades.push([tex, list]); this.stamps.shadows(this.renderer, this.rt, tex, list); }
+  /** Prints everything again after the graphics memory was lost. */
+  repaint() { this.stamps.n = 0; this.stamps.clear(this.renderer, this.rt); for (const [t, l] of this.shades) { t.needsUpdate = true; this.stamps.shadows(this.renderer, this.rt, t, l); } this.stamps.replay(this.renderer, this.rt); }
   update(t) { this.stamps.flush(this.renderer, this.rt); if (this.wn) this.wn.offset.set(t * .012, -t * .05); }
-  dispose() { this.rt.dispose(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+  dispose() { for (const [t] of this.shades) t.dispose(); this.rt.dispose(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
 }
 
 /** Draws marks into the damage layer. */
 class Stamps {
   constructor(w, h) {
-    this.max = 256; this.n = 0; this.cam = new THREE.OrthographicCamera(0, w, h, 0, -1, 1); this.cam.position.set(0, 0, 0); this.scene = new THREE.Scene();
+    this.max = 256; this.n = 0; this.log = []; this.cam = new THREE.OrthographicCamera(0, w, h, 0, -1, 1); this.cam.position.set(0, 0, 0); this.scene = new THREE.Scene();
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.A = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 4), 4); this.B = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 3), 3); g.setAttribute('iA', this.A); g.setAttribute('iB', this.B); this.g = g;
     this.mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
@@ -136,16 +140,18 @@ void main() { float d = length(u), a = atan(u.y, u.x), rag = n(vec2(a * 3., 1.) 
   gl_FragColor = o; }`, uniforms: { S: { value: new THREE.Vector2(w, h) } } });
     const m = new THREE.Mesh(g, this.mat); m.frustumCulled = false; this.scene.add(m);
   }
-  add(x, z, rx, rz, a, type, k) { if (this.n >= this.max) return; const i = this.n++; this.A.setXYZW(i, x, z, rx, rz); this.B.setXYZ(i, a, type, k); }
+  add(x, z, rx, rz, a, type, k, keep = true) { if (this.n >= this.max) return; if (keep) { this.log.push([x, z, rx, rz, a, type, k]); if (this.log.length > 6000) this.log.splice(0, 1500); } const i = this.n++; this.A.setXYZW(i, x, z, rx, rz); this.B.setXYZ(i, a, type, k); }
   clear(r, rt) { const old = r.getRenderTarget(), c = r.getClearColor(new THREE.Color()), a = r.getClearAlpha(); r.setRenderTarget(rt); r.setClearColor(0, 0); r.clear(); r.setRenderTarget(old); r.setClearColor(c, a); }
   flush(r, rt) { if (!this.n) return; this.g.instanceCount = this.n; this.A.needsUpdate = this.B.needsUpdate = true; const old = r.getRenderTarget(), ac = r.autoClear; r.autoClear = false; r.setRenderTarget(rt); r.render(this.scene, this.cam); r.setRenderTarget(old); r.autoClear = ac; this.n = 0; }
+  /** Every crater, track and scorch mark so far, oldest first. */
+  replay(r, rt) { for (let i = 0; i < this.log.length; i += this.max) { for (const q of this.log.slice(i, i + this.max)) this.add(...q, false); this.flush(r, rt); } }
   /** Prints tree shadows into the blue channel, once. */
   shadows(r, rt, tex, list) {
     const g = this.g, m = new THREE.ShaderMaterial({ depthTest: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { T: { value: tex }, S: this.mat.uniforms.S },
       vertexShader: `attribute vec4 iA; attribute vec3 iB; varying vec2 u; uniform vec2 S; void main() { u = vec2((position.x * .5 + .5 + iB.x) / 4., .5 - position.y * .5); vec2 p = position.xy * iA.zw + iA.xy; gl_Position = vec4(p / S * 2. - 1., 0., 1.); }`,
       fragmentShader: `uniform sampler2D T; varying vec2 u; void main() { gl_FragColor = vec4(0., 0., texture2D(T, u).r, 0.); }` });
     const mesh = this.scene.children[0], keep = mesh.material; mesh.material = m;
-    for (let i = 0; i < list.length; i += this.max) { for (const [x, z, s, v] of list.slice(i, i + this.max)) this.add(x, z, s / 2, s / 2, v, 0, 0); this.flush(r, rt); }
+    for (let i = 0; i < list.length; i += this.max) { for (const [x, z, s, v] of list.slice(i, i + this.max)) this.add(x, z, s / 2, s / 2, v, 0, 0, false); this.flush(r, rt); }
     mesh.material = keep; m.dispose();
   }
 }
