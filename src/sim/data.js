@@ -77,7 +77,7 @@ export const RANKS = [2.2, 6];                                             // ve
 export const POWERS = {
   barrage:  { name: 'Artillery barrage', blurb: 'Ten shells on one spot. Lands after 2 seconds.', cool: 70, first: 25, r: 9 },
   airstrike:{ name: 'Airstrike', blurb: 'A jet drops a line of bombs away from your base.', cool: 100, first: 45, r: 7 },
-  repair:   { name: 'Field workshop', blurb: 'Rebuilds half the health of everything nearby.', cool: 80, first: 30, r: 20 },
+  repair:   { name: 'Field workshop', blurb: 'Gives troops nearby half their health back, and mends some of your base.', cool: 80, first: 30, r: 20 },
   reserve:  { name: 'Armored reserve', blurb: 'Two free tanks arrive, above your troop limit.', cool: 130, first: 60, r: 5 },
   fire:     { name: 'Firestorm', blurb: 'Sets the ground alight for 9 seconds.', cool: 75, first: 30, r: 8.5 },
 };

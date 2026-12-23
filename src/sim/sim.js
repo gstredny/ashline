@@ -154,7 +154,7 @@ export class Sim {
       if (this.money < cost) return no('Not enough money');
       if (this.capUsed + d.cap > this.capMax) return no('Your army is full');
       this.money -= cost; this.spent += cost;
-      if (!this.begun) { this.begun = true; this.waveAt = this.t + this.m.lead; }
+      if (!this.begun) { this.begun = true; this.waveAt = this.t + this.m.lead; for (const p of this.powers) p.at += this.t; }
       const [x, z] = c.x === undefined ? this.post(c.kind) : [c.x, c.z], time = d.time * this.mod.quick;
       this.queue.push({ kind: c.kind, left: time, time, x, z, paid: cost });
       return { ok: true, x, z };
@@ -192,11 +192,13 @@ export class Sim {
     }
     if (c.t === 'power') {
       const p = this.powers.find((q) => q.key === c.key); if (!p) return no('');
-      if (this.t < p.at) return no('Still recharging');
+      if (this.wait(p) > 0) return no('Still recharging');
       p.at = this.t + p.cool; this.usePower(c.key, c.x, c.z); return { ok: true };
     }
     return no('');
   }
+  /** Seconds until a power is ready. Like everything else, its clock starts with your first order. */
+  wait(p) { return p.at - (this.begun ? this.t : 0); }
   /** Everything back for the first four seconds, so a slip of the finger costs nothing. After that, by condition. */
   refund(e) { return Math.round((e.paid || 0) * (this.t - (e.born ?? -99) < 4 ? 1 : .6 * (.4 + .6 * e.hp / e.max))); }
   upgradeCost(e) { return Math.round(e.def.cost * LEVEL.cost[e.level - 1]); }
@@ -263,12 +265,12 @@ export class Sim {
   count(kind, n) { return UNITS[kind].boss ? 1 : Math.max(1, Math.round(n * this.diff.count)); }
   /** What beating attack n earns: a share of what the next one is worth, in time to spend it on the right thing. */
   pay(n) { let v = 0; for (const [k, c] of this.m.waves[n] || []) v += (UNITS[k].worth || 0) * c; return Math.round(v * this.m.pay * this.mod.income / 25) * 25; }
-  reward() { const n = this.pay(this.wave); this.paid = this.wave; if (n) { this.money += n; this.ev('pay', { n }); } }
+  reward(beaten) { const n = this.pay(this.wave); this.paid = this.wave; if (n) { this.money += n; if (beaten) this.ev('pay', { n }); } }
   runWaves() {
     const M = this.m; if (!this.begun) return;
     if (this.wave < M.waves.length) {
       const cleared = this.wave > 0 && !this.spawns.length && !this.ents.some((e) => e.side === 1);
-      if (cleared && this.paid < this.wave) this.reward(); if (cleared && this.waveAt - this.t > M.rest) this.waveAt = this.t + M.rest;
+      if (cleared && this.paid < this.wave) this.reward(true); if (cleared && this.waveAt - this.t > M.rest) this.waveAt = this.t + M.rest;
       if (this.t >= this.waveAt) {
         if (this.wave && this.paid < this.wave) this.reward();
         const w = M.waves[this.wave]; let air = false, armor = false, boss = false;

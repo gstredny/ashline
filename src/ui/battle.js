@@ -25,7 +25,7 @@ export class Battle {
 
   // ------------------------------------------------------------ controls on screen
   build(kinds, powers) {
-    const el = this.el = document.createElement('div'), late = this.index >= 3; el.className = 'hud';
+    const el = this.el = document.createElement('div'), late = this.index >= 3; el.className = late ? 'hud late' : 'hud';
     const card = (k) => { const l = BEATS[k].filter((t) => kinds.includes(t)); return `<button class="card" data-kind="${k}"><span class="pic">${img(k)}</span><b>${UNITS[k].name}</b><span class="beats">${l.length ? `<small>Beats</small>${l.map((t) => img(TWIN[t][0], MANY[t])).join('')}` : kinds.length > 1 ? '<small>Cheap</small>' : ''}</span><span class="cost">$${this.sim.cost(k)}</span><em>Good now</em><i class="fill"></i></button>`; };
     el.innerHTML = `
 <div class="top"><button class="hq" data-do="base"><span>Your base</span><i><u id="hq"></u></i></button><div class="purse"><b id="money"></b><small id="cap"></small></div></div>
@@ -117,7 +117,7 @@ export class Battle {
   /** Something in hand, waiting for a place: a troop being dragged in, or a power. */
   arm(a, dragging) {
     const s = this.sim; if (a.kind) { const why = this.cannot(a.kind); if (why) { this.deny(why); this.disarm(); return; } }
-    else { const p = s.powers.find((q) => q.key === a.power); if (s.t < p.at) { this.deny(`Ready in ${Math.ceil(p.at - s.t)} s`); this.disarm(); return; } }
+    else { const p = s.powers.find((q) => q.key === a.power); if (s.wait(p) > 0) { this.deny(`Ready in ${Math.ceil(s.wait(p))} s`); this.disarm(); return; } }
     this.armed = a; this.view.selected.clear(); this.showPick(); this.view.ghost = { kind: a.kind, power: a.power, r: a.power && POWERS[a.power].r };
     this.els.aim.hidden = false; this.els.aim.innerHTML = `<b>${a.kind ? UNITS[a.kind].name : POWERS[a.power].name}</b><span>${dragging ? (a.kind ? 'Let go where it should stand' : 'Let go to use it here') : 'Touch the ground, slide to aim, let go'}</span><button data-do="disarm">Cancel</button>`; this.app.sound.play('click', .6); this.mark();
   }
@@ -221,7 +221,7 @@ export class Battle {
     const nk = [S.wave, S.begun, more && !left ? wait : ''].join(); if (nk !== this.nextKey) { this.nextKey = nk; E.next.hidden = !more; if (more) E.next.innerHTML = `<small>${!S.begun ? 'First attack' : left ? 'Next attack' : `Next attack in <b>${wait}</b>`}</small>` + S.coming().map(([k, c]) => `<button data-type="${typeOf(k)}">${img(k)}<b>${c}</b><span>${c > 1 ? cap(MANY[typeOf(k)]) : UNITS[k].name}</span></button>`).join(''); }
     const q = {}, good = this.goodNow(); S.queue.forEach((x, i) => { q[x.kind] ||= { n: 0, p: i ? 0 : 1 - x.left / x.time }; q[x.kind].n++; });
     for (const c of this.cards) { const k = c.dataset.kind, j = q[k]; c.classList.toggle('poor', S.money < S.cost(k) || S.capUsed + UNITS[k].cap > S.capMax); c.classList.toggle('busy', !!j); c.classList.toggle('good', good.includes(k)); c.lastElementChild.style.width = j ? j.p * 100 + '%' : '0'; if (j) c.dataset.n = '+' + j.n; else delete c.dataset.n; }
-    for (const b of this.pows) { const p = S.powers.find((x) => x.key === b.dataset.power), w = p.at - S.t, r = w <= 0; if (r && b.classList.contains('wait')) { this.app.sound.play('click', .4, 0, 1.6); } b.classList.toggle('wait', !r); set(b.querySelector('small'), r ? POWERS[p.key].name : `${Math.ceil(w)} s`); b.querySelector('circle').style.strokeDashoffset = r ? 0 : 103.700 * Math.min(1, w / p.cool); }
+    for (const b of this.pows) { const p = S.powers.find((x) => x.key === b.dataset.power), w = S.wait(p), r = w <= 0; if (r && b.classList.contains('wait')) { this.app.sound.play('click', .4, 0, 1.6); } b.classList.toggle('wait', !r); set(b.querySelector('small'), r ? POWERS[p.key].name : `${Math.ceil(w)} s`); b.querySelector('circle').style.strokeDashoffset = r ? 0 : 103.700 * Math.min(1, w / p.cool); }
     const tr = S.ents.some((e) => e.side === 0 && !e.still); if (this.allBtn && tr === this.allBtn.hidden) this.allBtn.hidden = !tr;
     this.showPick(); if (this.mapBase) this.drawMap(); this.edges(); if (this.paidAt === 1e9 && S.paid) this.paidAt = S.t; if (this.hints && this.hints[this.hi]?.[1]()) this.nextHint();
     const near = (k) => { let d = 1e9; for (const e of S.ents) if (k(e)) d = Math.min(d, Math.hypot(e.x - this.view.tx, e.z - this.view.tz)); return Math.max(0, 1 - Math.max(0, d - 12) / 60) ** 1.5; }, live = !this.paused && !S.over, L = (n, v) => this.app.sound.loop(n, live ? v : 0);
