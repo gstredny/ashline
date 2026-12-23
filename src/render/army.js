@@ -6,6 +6,12 @@ const M = new THREE.Matrix4(), L = new THREE.Matrix4(), Q = new THREE.Quaternion
 export function modelMaterial(tex, extra = {}) {
   return new THREE.MeshStandardMaterial({ map: tex.c, normalMap: tex.n || null, roughnessMap: tex.o || null, metalnessMap: tex.o || null, roughness: 1, metalness: tex.o ? 1 : 0, envMapIntensity: .9, ...extra });
 }
+/** The enemy's base is the same building with everything blue turned red. */
+export function enemyColors(mat) {
+  mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  { vec3 c = diffuseColor.rgb; float blue = smoothstep(.0, .12, c.b - c.r), g = dot(c, vec3(.3, .59, .11)); diffuseColor.rgb = mix(c * vec3(.92, .72, .66), vec3(g * 1.9 + .12, g * .32, g * .22), blue); }`); };
+  return mat;
+}
 /** Lets each instance roll its own tracks. */
 function scrolling(mat) {
   mat.onBeforeCompile = (s) => {

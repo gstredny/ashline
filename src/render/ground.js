@@ -29,7 +29,7 @@ export class Ground {
       pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z;
       v.set(at(i - 1, j) - at(i + 1, j), 2, at(i, j - 1) - at(i, j + 1)).normalize(); v.toArray(nor, k * 3);
       const road = 1 - Math.min(1, Math.max(0, (terrain.road(x, z) + (fbm(x * .4, z * .4, 2) - .5) * 1.6 - 2.1) / 1.7)), wet = m.river ? terrain.water(x, z) : 0;
-      const hq = Math.max(0, 1 - Math.max(0, Math.hypot(x - m.hq[0], z - m.hq[1]) - 9) / 4);
+      const hq = Math.max(0, 1 - Math.max(0, Math.min(Math.hypot(x - m.hq[0], z - m.hq[1]), Math.hypot(x - m.den[0], z - m.den[1])) - 9) / 4);
       let ruin = 0; for (const b of m.ruins) if (terrain.inBox(x, z, b, 2.4)) ruin = .8;
       mix[k * 4] = Math.max(Math.min(1, Math.max(0, (fbm(x * .055 + 40, z * .055, 4) - .44) * 5)), wet > .02 ? .9 : 0, ruin * .7);
       mix[k * 4 + 1] = Math.max(road, hq * .85, ruin * .5); mix[k * 4 + 2] = Math.min(1, Math.max(0, (.86 - v.y) * 5.5)); mix[k * 4 + 3] = wet;
@@ -40,7 +40,7 @@ export class Ground {
     // the damage layer: red scorch, green churned earth, blue tree shadow, alpha crater depth
     const k = q.high ? 14 : 9; this.rt = new THREE.WebGLRenderTarget(W * k, H * k, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); this.rt.texture.anisotropy = 4;
     this.stamps = new Stamps(W, H); this.stamps.clear(renderer, this.rt); this.shades = [];
-    const c = (s) => new THREE.Color(s), U = { uDam: { value: this.rt.texture }, uScale: { value: new THREE.Vector4(...theme.scale) }, uSnow: { value: theme.snow || 0 }, uSat: { value: theme.sat }, uZone: { value: new THREE.Vector4(0, 0, 0, 0) } };
+    const c = (s) => new THREE.Color(s), U = { uDam: { value: this.rt.texture }, uScale: { value: new THREE.Vector4(...theme.scale) }, uSnow: { value: theme.snow || 0 }, uSat: { value: theme.sat } };
     for (let i = 0; i < 4; i++) { U['uC' + i] = { value: tex[i].c }; U['uN' + i] = { value: tex[i].n }; U['uT' + i] = { value: c(theme.tint[i]) }; }
     this.U = U;
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
@@ -49,7 +49,7 @@ export class Ground {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aMix; varying vec4 vMix; varying vec3 vW; varying vec3 vN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMix = aMix; vW = position; vN = normal;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 varying vec4 vMix; varying vec3 vW; varying vec3 vN;
-uniform sampler2D uC0, uC1, uC2, uC3, uN0, uN1, uN2, uN3, uDam; uniform vec4 uScale, uZone; uniform vec3 uT0, uT1, uT2, uT3; uniform float uSnow, uSat;
+uniform sampler2D uC0, uC1, uC2, uC3, uN0, uN1, uN2, uN3, uDam; uniform vec4 uScale; uniform vec3 uT0, uT1, uT2, uT3; uniform float uSnow, uSat;
 vec3 gN; vec4 gDam;`)
         .replace('#include <map_fragment>', `
   vec2 p = vW.xz; vec2 pr = mat2(.8, .6, -.6, .8) * p;
@@ -79,8 +79,7 @@ vec3 gN; vec4 gDam;`)
   gN = normalize(normalize(vN) + vec3(nn.x, 0., -nn.y) * .85);
   float e = 1. / 420.; vec2 cr = vec2(texture2D(uDam, dc + vec2(e, 0.)).a - texture2D(uDam, dc - vec2(e, 0.)).a, texture2D(uDam, dc + vec2(0., e * 1.75)).a - texture2D(uDam, dc - vec2(0., e * 1.75)).a);
   gN = normalize(gN + vec3(cr.x, 0., cr.y) * 2.2);
-  diffuseColor.rgb = alb;
-  if (uZone.w > 0.) { float a = smoothstep(uZone.x - .35, uZone.x, vW.x) * (1. - smoothstep(uZone.x, uZone.x + .35, vW.x)) * step(.45, fract(vW.z * .25)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .82, .5), a * uZone.w); diffuseColor.rgb *= 1. - .3 * uZone.w * step(uZone.x, vW.x); }`)
+  diffuseColor.rgb = alb;`)
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize((viewMatrix * vec4(gN, 0.)).xyz);');
     };
     this.mesh = new THREE.Mesh(geo, mat); this.mesh.receiveShadow = true; this.mesh.castShadow = q.high; scene.add(this.mesh);
@@ -93,7 +92,7 @@ vec3 gN; vec4 gDam;`)
     const t = this.wn = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 14); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
     const g = new THREE.PlaneGeometry(46, 200); g.rotateX(-Math.PI / 2);
     const w = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#2c3a33', roughness: .16, metalness: .1, normalMap: t, normalScale: new THREE.Vector2(.5, .5), transparent: true, opacity: .9, envMapIntensity: 1.1 }));
-    w.position.set(87, -1.55, 40); w.receiveShadow = true; this.scene.add(w); this.waterMesh = w;
+    const R = this.t.m.river.p; w.position.set(R.reduce((n, p) => n + p[0], 0) / R.length, -1.55, 40); w.receiveShadow = true; this.scene.add(w); this.waterMesh = w;
   }
   bridges(scene, tex) {
     const conc = new THREE.MeshStandardMaterial({ map: tex.c, color: '#b5b0a4', roughness: .95 }), steel = new THREE.MeshStandardMaterial({ color: '#5a5750', roughness: .8, metalness: .3 });

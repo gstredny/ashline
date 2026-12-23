@@ -72,8 +72,7 @@ export class Terrain {
     if (this.m.river) hgt -= this.water(x, z) * 3.6;
     const out = Math.max(0, -x, x - W, -z, z - H);
     if (out > 0) hgt += smooth(out / 40) * (4 + 14 * fbm(x * .04 + 3, z * .04, 3));
-    const hq = Math.hypot(x - this.m.hq[0], z - this.m.hq[1]);
-    if (hq < 13) hgt *= smooth((hq - 8) / 5);
+    for (const b of [this.m.hq, this.m.den]) { const r = Math.hypot(x - b[0], z - b[1]); if (r < 13) hgt *= smooth((r - 8) / 5); }   // level ground under a base
     return hgt;
   }
 
@@ -111,25 +110,6 @@ class Heap {
   get size() { return this.k.length; }
 }
 const N8 = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.42], [1, -1, 1.42], [-1, 1, 1.42], [-1, -1, 1.42]];
-
-/** Cost to reach (gx, gz) from every cell. extra[k] adds to a cell's cost. */
-export function flowField(block, gx, gz, extra) {
-  const cost = new Float32Array(GW * GH).fill(1e9), h = new Heap();
-  const s = Math.floor(gz / CELL) * GW + Math.floor(gx / CELL);
-  cost[s] = 0; h.push(0, s);
-  while (h.size) {
-    const c = h.pop(), ci = c % GW, cj = (c / GW) | 0, base = cost[c];
-    for (const [di, dj, l] of N8) {
-      const i = ci + di, j = cj + dj;
-      if (i < 0 || j < 0 || i >= GW || j >= GH) continue;
-      const k = j * GW + i;
-      if (block[k] || (di && dj && (block[cj * GW + i] || block[j * GW + ci]))) continue;
-      const nc = base + l * (1 + extra[k]);
-      if (nc < cost[k] - 1e-4) { cost[k] = nc; h.push(nc, k); }
-    }
-  }
-  return cost;
-}
 
 /** Straightened path from a to b as [[x, z], ...], or null. */
 export function findPath(block, ax, az, bx, bz) {

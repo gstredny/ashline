@@ -1,4 +1,4 @@
-// node tests/purse.js "<money scales>" [battles each] [players] [missions]   How much money should each mission give?
+// node tests/purse.js "<money scales>" [battles each] [players] [missions]   How rich may the enemy be? Scales his income.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { play, shop } from './bots.js';
 if (!isMainThread) { for (const [i, k, b, s] of workerData) { const r = play(i, b.replace('fresh', 'smart'), { seed: s, purse: k, upgrades: b === 'fresh' ? {} : shop(i * 2) }); parentPort.postMessage([[i, k, b], r.win ? 1 : 0, r.stars]); } } else {

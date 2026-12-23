@@ -4,66 +4,55 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { Sim } from '../src/sim/sim.js';
 import { MISSIONS, unlocked, W, H } from '../src/sim/missions.js';
-import { UNITS, TROOPS, TPS, GENERALS, UPGRADES, POWERS, DIFFICULTY } from '../src/sim/data.js';
-import { Terrain, flowField } from '../src/sim/terrain.js';
+import { UNITS, TROOPS, TPS, GENERALS, UPGRADES, POWERS, DIFFICULTY, CAP, FAST, OVERTIME } from '../src/sim/data.js';
+import { findPath } from '../src/sim/terrain.js';
 import { play } from './bots.js';
 
-const M = MISSIONS.map((m) => ({ ...m, with: [], nodes: [[24, 24, 2.5]] }));   // the same battlefields with nothing standing on them yet
-const make = (i = 0, o = {}) => { const s = new Sim(M[i], { kinds: null, powers: Object.keys(POWERS), ...o }); s.money = 1e5; return s; };
+const make = (i = 0, o = {}) => { const s = new Sim({ ...MISSIONS[i], foe: { start: 0, income: 0, base: 1 } }, { powers: Object.keys(POWERS), ...o }); s.money = 1e5; return s; };
 const run = (s, sec) => { const ev = []; for (let k = 0; k < sec * TPS && !s.over; k++) { s.step(); ev.push(...s.events.splice(0)); } return ev; };
-const quiet = (s) => { s.waveAt = 1e9; return s; };
-const put = (s, kind, x, z) => { for (let r = 0; r < 14; r += 1.5) for (let a = 0; a < 6.28; a += .5) { const c = s.cmd({ t: 'build', kind, x: x + Math.cos(a) * r, z: z + Math.sin(a) * r }); if (c.ok) return s.get(c.id); } assert.fail(`no room for ${kind}`); };
-const foe = (s, kind, x, z) => { const e = s.spawn(kind, 1, x, z, { lane: 0 }); e.jit = 0; return e; };
 
-test('doing nothing loses every mission, even on easy', () => { for (let i = 0; i < 8; i++) { const r = play(i, 'idle', { difficulty: 'easy' }); assert.equal(r.win, false, MISSIONS[i].id); assert.ok(!r.stuck, `${MISSIONS[i].id} never ended`); } });
+test('doing nothing loses every mission, even on easy with every upgrade a player could have', () => { for (let i = 0; i < 8; i++) for (const difficulty of ['easy', 'normal']) { const r = play(i, 'idle', { difficulty, upgrades: difficulty === 'easy' ? {} : { base: Math.min(6, i) } }); assert.equal(r.win, false, MISSIONS[i].id); assert.ok(!r.stuck, `${MISSIONS[i].id} never ended`); } });
 test('same seed and same orders give the same battle', () => { const f = () => { const r = play(1, 'smart', { seed: 5 }); return [r.win, r.time, r.kills, r.lost, r.hq]; }; assert.deepEqual(f(), f()); });
+test('the first mission is won by just tapping soldiers, on every difficulty', () => { for (const difficulty of Object.keys(DIFFICULTY)) for (let seed = 1; seed <= 3; seed++) assert.ok(play(0, 'only:rifle', { difficulty, seed }).win, difficulty); });
 
-test('money: refuses what you cannot afford, charges once, pays back in full right after placing', () => {
-  const s = quiet(make()); s.money = 50; assert.equal(s.cmd({ t: 'build', kind: 'mgnest', x: 40, z: 34 }).ok, false); assert.equal(s.money, 50);
-  s.money = 500; const e = put(s, 'mgnest', 40, 34), c = s.cost('mgnest'); assert.equal(s.money, 500 - c); e.hp = e.max; assert.equal(s.cmd({ t: 'sell', id: e.id }).back, c); assert.equal(s.money, 500);
+test('money: refuses what you cannot afford, charges once, and comes in at the rate it says', () => {
+  const s = make(); s.money = 49; assert.deepEqual(s.cmd({ t: 'train', kind: 'rifle' }), { ok: false, why: 'money' }); assert.equal(s.money, 49); s.money = 260; assert.ok(s.cmd({ t: 'train', kind: 'warden' }).ok); assert.equal(s.money, 60); run(s, 10); assert.ok(Math.abs(s.money - 60 - s.income * 10) < 1, `${s.money}`);
 });
-test('a depot raises income only on a supply point, only once, and losing it lowers income again', () => {
-  const s = quiet(make()), n = s.nodes[0], base = s.income; assert.equal(s.cmd({ t: 'build', kind: 'depot', x: 45, z: 62 }).ok, false); const r = s.cmd({ t: 'build', kind: 'depot', x: n.x + 3, z: n.z }); assert.ok(r.ok);
-  assert.equal(s.cmd({ t: 'build', kind: 'depot', x: n.x, z: n.z }).ok, false); assert.equal(s.income, base, 'pays before it is built'); run(s, 6); assert.ok(s.income > base + n.rate * .9); s.get(r.id).hp = 0; run(s, .1); assert.equal(s.income, base); assert.equal(n.by, 0);
+test('things not unlocked yet cannot be made', () => { const s = make(0, { kinds: unlocked(0).kinds, powers: [] }); assert.equal(s.cmd({ t: 'train', kind: 'warden' }).why, 'kind'); assert.equal(s.cmd({ t: 'power', key: 'fire' }).why, 'kind'); assert.ok(s.cmd({ t: 'train', kind: 'rifle' }).ok); assert.equal(s.cmd({ t: 'dance' }).ok, false); });
+test('the army limit counts what is still being made, frees up again, and holds for both sides', () => {
+  const s = make(); let n = 0; while (s.cmd({ t: 'train', kind: 'warden' }).ok) n++; assert.equal(n, CAP / UNITS.warden.cap); assert.equal(s.cmd({ t: 'train', kind: 'rifle' }).why, 'full'); assert.equal(s.money, 1e5 - n * UNITS.warden.cost); s.den.hp = s.den.max = 1e9; run(s, 60); assert.equal(s.cmd({ t: 'train', kind: 'rifle' }).why, 'full'); s.ents.find((e) => e.kind === 'warden').hp = 0; run(s, .1); assert.ok(s.cmd({ t: 'train', kind: 'rifle' }).ok);
+  const r = new Sim({ ...MISSIONS[7], foe: { start: 1e6, income: 0, base: 1 } }); r.cmd({ t: 'train', kind: 'rifle' }); r.hq.hp = r.hq.max = 1e9; let most = 0; for (let t = 0; t < 120 * TPS; t++) { r.step(); most = Math.max(most, r.used(1)); } assert.ok(most > CAP - 4 && most <= CAP, `${most}`);
 });
-test('building is refused on rock, past the front line, and on top of another structure', () => {
-  const s = quiet(make()), t = s.terrain; let hit = 0; for (let x = 4; x < 78; x += 2) for (let z = 4; z < 76; z += 2) if (t.blocked(x, z)) { assert.equal(s.check('mgnest', x, z).ok, false); hit++; } assert.ok(hit > 20);
-  assert.equal(s.check('mgnest', s.m.front + 3, 40).ok, false); const e = put(s, 'mgnest', 40, 34); assert.equal(s.check('atgun', e.x + 1, e.z).ok, false);
-});
-test('units not unlocked yet cannot be built', () => { const s = make(0, { kinds: unlocked(0).kinds }); assert.equal(s.cmd({ t: 'build', kind: 'rail', x: 40, z: 34 }).ok, false); assert.equal(s.cmd({ t: 'train', kind: 'warden' }).ok, false); });
-test('troop limit counts the queue too', () => { const s = quiet(make()); let n = 0; while (s.cmd({ t: 'train', kind: 'warden' }).ok) n++; assert.equal(n, 8); assert.equal(s.capUsed, 16); assert.equal(s.cmd({ t: 'train', kind: 'rifle' }).why, 'Your army is full'); });
+test('they come one after the other, in the order you tapped', () => { const s = make(); for (const k of ['rifle', 'warden', 'rocket']) s.cmd({ t: 'train', kind: k }); const ev = run(s, 20).filter((e) => e.type === 'arrive' && e.side === 0); assert.deepEqual(ev.map((e) => e.kind), ['rifle', 'warden', 'rocket']); });
 
-test('machine guns barely scratch a heavy tank, anti-tank guns kill it', () => {
-  const left = (k) => { const s = quiet(make(0)); const e = put(s, k, 44, 40); run(s, 6); const f = foe(s, 'boar', e.x + 14, e.z); f.def = { ...f.def, weapons: [], speed: 0 }; f.wp = []; run(s, 18); return f.hp / f.max; };
-  const mg = left('mgnest'), at = left('atgun'); assert.ok(mg > .8, `mg left ${mg}`); assert.ok(at < .35, `at left ${at}`);
+test('troops go round rock and never stand in it, on every map', () => { for (let i = 0; i < 8; i++) { const s = make(i); for (let n = 0; n < 5; n++) s.cmd({ t: 'train', kind: 'warden' }); s.den.wp = []; s.den.hp = s.den.max = 1e9; for (let t = 0; t < 60 * TPS; t++) { s.step(); s.events.length = 0; for (const e of s.ents) if (!e.still) assert.ok(!s.terrain.blocked(e.x, e.z), `${MISSIONS[i].id}: ${e.x | 0},${e.z | 0}`); } assert.ok(s.ents.filter((e) => e.kind === 'warden').every((e) => e.target === s.den.id), `${MISSIONS[i].id}: somebody just stands there`); } });
+test('troops fight what is in the way first, and come back for something at the base', () => {
+  const s = make(), t = s.spawn('conscript', 1, 60, 40); s.den.wp = []; const w = s.spawn('warden', 0, 25, 40); run(s, 12); assert.equal(s.get(t.id), null, 'went past an enemy'); run(s, 1); const f = s.spawn('conscript', 1, 28, 44); f.def = { ...f.def, speed: 0 }; f.still = true; s.hq.wp = []; assert.ok(w.x > 32 && w.x < 75, `${w.x}`); run(s, 25); assert.equal(s.get(f.id), null, 'left the base alone');
 });
-test('a ridge stops direct fire but not a howitzer', () => {
-  const s = quiet(make(2)), t = s.terrain, A = [60, 26], B = [60, 55]; assert.equal(t.clear(A[0], A[1], B[0], B[1]), false); const f = foe(s, 'boar', ...B); f.def = { ...f.def, speed: 0 }; f.wp = [];
-  const g = s.spawn('atgun', 0, ...A, { still: true }), h = s.spawn('howitzer', 0, 40, 26, { still: true }); g.wp[0].w = { ...g.wp[0].w, range: 60 }; run(s, 6); assert.equal(g.wp[0].target, 0); const hp = f.hp; run(s, 25); assert.ok(f.hp < hp, 'howitzer never hit'); assert.ok(h);
+test('a ridge stops a tank shell', () => { const s = make(2), t = s.terrain; let seen = 0; for (let z = 24; z < 58; z += 2) if (!t.clear(57, 24, 57, 58)) seen++; assert.ok(seen); assert.equal(t.clear(57, 24, 57, 58), false); assert.equal(t.clear(26, 41, 34, 41), true); });
+test('cannons cannot touch helicopters, rockets bring them down', () => {
+  const go = (k) => { const s = make(), h = s.spawn('vulture', 1, 60, 40); h.def = { ...h.def, speed: 0 }; h.wp = []; s.hq.wp = []; s.den.wp = []; const e = s.spawn(k, 0, 45, 40); e.hp = e.max = 1e6; run(s, 25); return s.get(h.id); }; assert.ok(go('warden')); assert.ok(go('heavy')); assert.equal(go('rocket'), null); assert.equal(go('lynx'), null);
 });
-test('gunships are untouched by cannons and die to missiles', () => {
-  const s = quiet(make()), v = foe(s, 'vulture', 60, 40), g = s.spawn('atgun', 0, 50, 40, { still: true }); v.wp = []; run(s, 6); assert.equal(g.wp[0].target, 0); const hp = v.hp; s.spawn('sam', 0, 44, 44, { still: true }); s.spawn('sam', 0, 44, 36, { still: true }); run(s, 14); assert.ok(v.hp < hp * .5, `left ${v.hp / hp}`);
+test('stars: one for winning, one for a base in good shape, one for being quick', () => { const f = (hq, clock, win = true) => { const s = make(); s.hq.hp = s.hq.max * hq; s.clock = clock; s.finish(win); return s.over.stars; }; assert.deepEqual([f(1, 60), f(.75, FAST), f(.7, 60), f(1, FAST + 1), f(.5, FAST + 1), f(1, 60, false)], [3, 3, 2, 2, 1, 0]); });
+test('no battle drags on: after a while both bases burn, and it ends with a winner', () => {
+  const end = (mine, theirs) => { const s = make(); s.cmd({ t: 'train', kind: 'rifle' }); s.hq.hp *= mine; s.den.hp *= theirs; for (const b of [s.hq, s.den]) b.wp = []; let at = 0; for (let t = 0; t < 500 * TPS && !s.over; t++) { for (const e of s.ents) if (!e.still) e.hp = 0; s.step(); for (const e of s.events.splice(0)) if (e.type === 'overtime') at = s.clock; } assert.ok(Math.abs(at - OVERTIME) < 1, `${at}`); assert.ok(s.over, 'never ended'); return s.over.win; }; assert.equal(end(1, .8), true); assert.equal(end(.8, 1), false); assert.equal(end(1, 1), false);
 });
-test('upgrade raises damage taken by the enemy, costs money, stops at level 3', () => { const s = quiet(make()), e = put(s, 'atgun', 40, 36); assert.equal(s.cmd({ t: 'upgrade', id: e.id }).ok, false, 'upgraded while still being built'); run(s, 6); const m = s.money, max = e.max; assert.ok(s.cmd({ t: 'upgrade', id: e.id }).ok); assert.ok(s.money < m && e.max > max); assert.ok(s.cmd({ t: 'upgrade', id: e.id }).ok); assert.equal(s.cmd({ t: 'upgrade', id: e.id }).ok, false); });
-test('powers recharge, and each one does its job', () => {
-  const s = quiet(make()); assert.equal(s.cmd({ t: 'power', key: 'barrage', x: 90, z: 40 }).ok, false, 'ready at the start'); s.t = s.tick = 0; for (const p of s.powers) p.at = 0;
-  for (const key of ['barrage', 'airstrike', 'fire']) { const f = [0, 1, 2].map((i) => foe(s, 'conscript', 88 + i * 2, 42)); for (const e of f) { e.def = { ...e.def, speed: 0 }; e.wp = []; } assert.ok(s.cmd({ t: 'power', key, x: 90, z: 42 }).ok); assert.equal(s.cmd({ t: 'power', key, x: 90, z: 42 }).ok, false); run(s, 9); assert.ok(f.filter((e) => e.hp <= 0).length >= 2, `${key} left ${f.map((e) => e.hp | 0)}`); }
-  const e = put(s, 'mgnest', 40, 36); run(s, 4); e.hp = e.max * .2; s.cmd({ t: 'power', key: 'repair', x: 40, z: 36 }); run(s, 8); assert.ok(e.hp > e.max * .6); const n = s.ents.filter((q) => q.kind === 'warden').length; s.cmd({ t: 'power', key: 'reserve', x: 40, z: 40 }); run(s, 1); assert.equal(s.ents.filter((q) => q.kind === 'warden').length, n + 2);
+test('difficulty changes the enemy the way the screen says', () => {
+  const [e, n, h] = ['easy', 'normal', 'hard'].map((d) => { const s = new Sim(MISSIONS[4], { difficulty: d }); return { hp: s.spawn('boar', 1, 100, 40).max, pay: s.foe.income, mine: s.income, start: s.money }; }); assert.ok(e.hp < n.hp && n.hp < h.hp); assert.ok(e.pay < n.pay && n.pay < h.pay); assert.ok(e.mine > n.mine && e.start > n.start); assert.equal(n.mine, h.mine); assert.equal(Object.keys(DIFFICULTY).length, 3); assert.equal(Object.keys(UPGRADES).length, 4); assert.equal(Object.keys(GENERALS).length, 3);
 });
-test('orders: troops walk around rock and stop close to where they were sent', () => { const s = quiet(make(2)); s.cmd({ t: 'train', kind: 'warden', x: 40, z: 26 }); run(s, 24); const e = s.ents.find((q) => q.kind === 'warden'); s.cmd({ t: 'move', ids: [e.id], x: 70, z: 62 }); let inside = 0; for (let i = 0; i < 30 * TPS; i++) { s.step(); if (s.terrain.blocked(e.x, e.z)) inside++; } assert.ok(Math.hypot(e.x - 70, e.z - 62) < 6, `${e.x | 0},${e.z | 0}`); assert.ok(inside < 10, `${inside} ticks inside rock`); });
-test('stars: one for winning, one for the command post, one for losses', () => { const f = (hq, lost) => { const s = make(); s.hq.hp = s.hq.max * hq; s.lost = lost; s.finish(true); return s.over.stars; }; const p = MISSIONS[0].par; assert.deepEqual([f(1, 0), f(1, p), f(1, p + 1), f(.7, 0), f(.7, 99)], [3, 3, 2, 2, 1]); });
-test('difficulty and upgrades change the fight the way they say', () => { const hp = (d) => foe(make(0, { difficulty: d }), 'boar', 100, 40).max; assert.ok(hp('easy') < hp('normal') && hp('normal') < hp('hard')); assert.ok(Object.keys(DIFFICULTY).length === 3); const a = make(0), b = make(0, { upgrades: { supply: 3, walls: 3 } }); assert.ok(b.income > a.income * 1.29); assert.ok(b.hq.max > a.hq.max * 1.4); assert.ok(make(0, { general: 'voss' }).cost('warden') < make(0).cost('warden')); });
 
-test('missions: every enemy can reach the base, and each mission but the last adds one new thing', () => {
+test('maps: both bases stand on open ground, on the same screen, with a way from one to the other', () => {
   for (const [i, m] of MISSIONS.entries()) {
-    const s = new Sim(m, {}); m.lanes.forEach((l, k) => { const f = s.fields[k], [x, z] = l[0]; assert.ok(f[Math.floor(z / 2) * (W / 2) + Math.floor(x / 2)] < 1e8, `${m.id} lane ${k} is cut off`); });
-    for (const [k, n, l] of m.waves.flat()) { assert.ok(UNITS[k]?.foe, k); assert.ok(n > 0 && m.lanes[l], `${m.id} ${k} lane ${l}`); } assert.equal(m.adds.length, i < 7 ? 1 : 0, m.id); assert.ok(m.front < W && m.hq[1] < H);
+    const s = new Sim(m, {}), t = s.terrain; for (const [x, z] of [m.hq, m.den]) { assert.ok(x > 8 && x < W - 8 && z > 8 && z < H - 8); for (let a = 0; a < 6.28; a += .2) for (let r = 0; r <= 11; r += 1) assert.ok(!t.blocked(x + Math.cos(a) * r, z + Math.sin(a) * r), `${m.id}: something stands on the base at ${x},${z}`); }
+    const p = findPath(s.grid, m.hq[0] + 9, m.hq[1], m.den[0] - 9, m.den[1]); assert.ok(p?.length, `${m.id}: no way through`); assert.ok(Math.hypot(p.at(-1)[0] - m.den[0], p.at(-1)[1] - m.den[1]) < 14, `${m.id}: the way ends early`); const d = m.den[0] - m.hq[0]; assert.ok(d > 75 && d < 95, `${m.id}: ${d} apart`);
+    assert.equal(m.adds.length, i < 7 ? 1 : 0, m.id); assert.ok(m.plan.length && m.brief && m.tip); assert.equal(m.id, 'm' + (i + 1), 'saved stars hang on these names');
   }
   assert.deepEqual([...unlocked(7).kinds].sort(), [...TROOPS].sort());
 });
 test('art and sound: everything the game asks for is in the packs', () => {
   const head = (f) => { const b = readFileSync(`assets/${f}.bin`); return JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)).toString()); }, army = head('army'), field = head('field'), snd = JSON.parse(readFileSync('assets/audio/audio.json'));
-  for (const k of [...Object.keys(UNITS), 'falcon']) { assert.ok(army[k + '.json'] && army[k + '.geo'] && army[k + '.c'], `model ${k}`); assert.ok(existsSync(`assets/icons/${k}.webp`), `icon ${k}`); }
+  for (const k of [...Object.keys(UNITS).filter((k) => k !== 'den'), 'falcon']) {   // their base is ours in red
+    assert.ok(army[k + '.json'] && army[k + '.geo'] && army[k + '.c'], `model ${k}`); assert.ok(existsSync(`assets/icons/${k}.webp`), `icon ${k}`); }
   for (const m of MISSIONS) { const g = head('ground-' + m.theme); for (let i = 0; i < 4; i++) assert.ok(g[i + '.c'] && g[i + '.n'], m.theme); } for (const k of ['fx.c', 'fx.a', 'track.c', 'env.day', 'env.grey', 'env.night', 'env.dusk']) assert.ok(field[k], k);
-  const src = ['src/ui/battle.js', 'src/ui/menu.js', 'src/render/view.js'].map((f) => readFileSync(f, 'utf8')).join('\n'); for (const [, n] of src.matchAll(/(?:play|say|hear)\('([a-z0-9_]+)'/g)) assert.ok(snd[n] || n.endsWith('_'), `sound ${n}`); for (const k of Object.keys(POWERS)) assert.ok(snd['v_' + k], k); for (const g of Object.values(GENERALS)) assert.ok(POWERS[g.power]); assert.ok(Object.values(UPGRADES).every((u) => u.effect.length === 3));
+  const src = ['src/ui/battle.js', 'src/ui/menu.js', 'src/render/view.js'].map((f) => readFileSync(f, 'utf8')).join('\n'); for (const [, n] of src.matchAll(/(?:play|say|hear)\('([a-z0-9_]+)'/g)) assert.ok(snd[n] || n.endsWith('_'), `sound ${n}`); for (const k of Object.keys(POWERS)) assert.ok(snd['v_' + k], k); for (const g of Object.values(GENERALS)) assert.ok(POWERS[g.power]);
 });

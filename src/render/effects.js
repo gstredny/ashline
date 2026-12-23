@@ -80,7 +80,7 @@ void main() { float d = length(u) * 2.;
 /** Rings, dashes and boxes laid on the ground, and health bars above units. */
 export class Marks {
   constructor(scene, yAt) {
-    this.y = yAt; this.max = 9000; this.pos = new Float32Array(this.max * 3); this.col = new Float32Array(this.max * 4); this.n = 0;
+    this.y = yAt; this.max = 14000; this.pos = new Float32Array(this.max * 3); this.col = new Float32Array(this.max * 4); this.n = 0;
     const g = this.g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage));
     const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, fog: false, toneMapped: false })); m.frustumCulled = false; m.renderOrder = 2; scene.add(m);
     const b = this.b = new THREE.InstancedBufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); b.setIndex([0, 1, 2, 0, 2, 3]);
@@ -93,10 +93,10 @@ export class Marks {
   begin() { this.n = 0; this.bn = 0; }
   quad(ax, az, bx, bz, cx, cz, dx, dz, c, a) {
     if (this.n + 6 > this.max) return; const P = [[ax, az], [bx, bz], [cx, cz], [ax, az], [cx, cz], [dx, dz]];
-    for (const [x, z] of P) { const i = this.n++; this.pos[i * 3] = x; this.pos[i * 3 + 1] = this.y(x, z) + .16; this.pos[i * 3 + 2] = z; this.col.set(c, i * 4); this.col[i * 4 + 3] = a; }
+    for (const [x, z] of P) { const i = this.n++; this.pos[i * 3] = x; this.pos[i * 3 + 1] = (this.level ?? Math.min(this.y(x, z), this.top ?? 99)) + .16; this.pos[i * 3 + 2] = z; this.col.set(c, i * 4); this.col[i * 4 + 3] = a; }
   }
   ring(x, z, r, w, c, a, dash = 0, spin = 0) {
-    const n = Math.max(20, Math.min(96, (r * 5) | 0));
+    const n = Math.max(20, Math.min(64, (r * 5) | 0));
     for (let i = 0; i < n; i++) { if (dash && (i / n * dash) % 1 > .55) continue; const p = i / n * 6.2832 + spin, q = (i + 1) / n * 6.2832 + spin, cp = Math.cos(p), sp = Math.sin(p), cq = Math.cos(q), sq = Math.sin(q); this.quad(x + cp * r, z + sp * r, x + cp * (r + w), z + sp * (r + w), x + cq * (r + w), z + sq * (r + w), x + cq * r, z + sq * r, c, a); }
   }
   disc(x, z, r, c, a) { const n = 22; for (let i = 0; i < n; i++) { const p = i / n * 6.2832, q = (i + 1) / n * 6.2832; for (let k = 0; k < 3; k++) { const r0 = r * k / 3, r1 = r * (k + 1) / 3; this.quad(x + Math.cos(p) * r0, z + Math.sin(p) * r0, x + Math.cos(p) * r1, z + Math.sin(p) * r1, x + Math.cos(q) * r1, z + Math.sin(q) * r1, x + Math.cos(q) * r0, z + Math.sin(q) * r0, c, a); } } }

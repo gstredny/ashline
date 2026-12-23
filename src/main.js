@@ -64,7 +64,7 @@ class App {
   }
   async ground(theme) { if (!this.grounds.has(theme)) { this.grounds.clear(); this.grounds.set(theme, new Pack(await fetchBytes(`assets/ground-${theme}.bin`))); } return this.grounds.get(theme); }
   async play(i) {
-    if (this.starting || !MISSIONS[i]) return; this.starting = true; this.relight = false; const m = MISSIONS[i]; this.leave(); this.menus.hide(); const L = $('load'); L.hidden = false; L.className = 'load mission'; L.innerHTML = `<h1>${m.name}</h1><p>Defend your base</p><p class="tip">${m.tip}</p>`;
+    if (this.starting || !MISSIONS[i]) return; this.starting = true; this.relight = false; const m = MISSIONS[i]; this.leave(); this.menus.hide(); const L = $('load'); L.hidden = false; L.className = 'load mission'; L.innerHTML = `<h1>${m.name}</h1><p>Destroy their base</p><p class="tip">${m.tip}</p>`;
     try { const g = await this.ground(m.theme); await new Promise((r) => setTimeout(r, 30)); const b = this.battle = new Battle(this, m, i); await b.start(g); if (this.relight) b.view.restore(); b.ready = true; this.quality.n = 0; L.hidden = true; this.canvas.classList.add('on'); }
     catch (e) { console.error(e); this.leave(); this.menu(i); this.menus.note('The mission did not load. Check your connection and try again.'); L.hidden = true; }
     this.starting = false;
