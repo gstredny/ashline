@@ -48,7 +48,7 @@ export class Battle {
   /** One tap, one troop: it rolls out of the base and goes to work. */
   add(kind) {
     const S = this.app.sound, r = this.sim.cmd({ t: 'train', kind }); if (r.ok) { S.play('place', .8); this.hud(); return; }
-    this.refuse(r.why === 'full' ? this.els.cap : this.els.money); if (r.why === 'money') S.say('v_funds', { gap: 20 });
+    if (r.why === 'full') { this.fullAt = performance.now(); this.hud(); } this.refuse(r.why === 'full' ? this.els.cap : this.els.money); if (r.why === 'money') S.say('v_funds', { gap: 20 });
   }
   power(key, el) { const r = this.sim.cmd({ t: 'power', key }); if (r.ok) this.app.sound.say('v_' + key, { gap: 2, force: true }); else this.refuse(el); this.hud(); }
   /** No message: whatever is in the way shakes. */
@@ -82,13 +82,13 @@ export class Battle {
   }
   hud() {
     const S = this.sim, E = this.els, set = (el, t) => { if (el.textContent !== t) el.textContent = t; }, used = S.used(0);
-    set(E.money, `$${Math.floor(S.money)}`); set(E.cap, used >= CAP - 1 ? 'Army full' : '');
+    set(E.money, `$${Math.floor(S.money)}`); set(E.cap, used >= CAP || performance.now() - (this.fullAt ?? -1e9) < 2200 ? 'Army full' : '');
     for (const [el, b] of [[E.us, S.hq], [E.them, S.den]]) { const f = Math.max(0, b.hp / b.max); el.style.width = f * 100 + '%'; el.closest('.side').classList.toggle('hit', S.t - b.hurt < .35); }
     if (S.next !== this.nextWas) { this.nextWas = S.next; E.next.children[1].innerHTML = img(TWIN[S.next], UNITS[S.next].name); } E.next.lastElementChild.style.width = Math.min(1, S.foe.money / UNITS[S.next].cost) * 100 + '%';
     if (S.begun !== this.begunWas) { this.begunWas = S.begun; E.tagus.hidden = E.tagthem.hidden = S.begun; E.next.hidden = !S.begun; if (S.begun) for (const c of this.cards) c.classList.remove('tapme'); }
     if (!S.begun) for (const [el, b] of [[E.tagus, S.hq], [E.tagthem, S.den]]) { const [x, y] = this.view.screen(b.x, this.view.y(b.x, b.z) + 9, b.z); el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`; }
     const q = {}, good = this.goodNow(); S.queue.forEach((x, i) => { q[x.kind] ||= { n: 0, p: i ? 0 : 1 - x.left / x.time }; q[x.kind].n++; });
-    for (const c of this.cards) { const k = c.dataset.kind, j = q[k]; c.classList.toggle('poor', S.money < S.cost(k) || used + UNITS[k].cap > CAP); c.classList.toggle('good', good.includes(k)); c.lastElementChild.style.width = j ? j.p * 100 + '%' : '0'; if (j) c.dataset.n = '+' + j.n; else delete c.dataset.n; }
+    for (const c of this.cards) { const k = c.dataset.kind, j = q[k]; c.classList.toggle('poor', S.money < S.cost(k) || used + UNITS[k].cap > CAP); c.classList.toggle('broke', S.money < S.cost(k)); c.classList.toggle('good', good.includes(k)); c.lastElementChild.style.width = j ? j.p * 100 + '%' : '0'; if (j) c.dataset.n = '+' + j.n; else delete c.dataset.n; }
     for (const c of this.pows) { const p = S.powers.find((x) => x.key === c.dataset.power), w = S.wait(p), r = w <= 0; if (r && c.classList.contains('poor')) this.app.sound.play('click', .4, 0, 1.6); c.classList.toggle('poor', !r); c.classList.toggle('good', r); set($('small', c), r ? 'Ready' : `${Math.ceil(w)} s`); c.lastElementChild.style.width = r ? '0' : (1 - Math.min(1, w / p.cool)) * 100 + '%'; }
     const live = !this.paused && !S.over, some = (f, most) => Math.min(1, S.ents.filter(f).length / most), L = (n, v) => this.app.sound.loop(n, live ? v : 0);
     L('heli', some((e) => e.def.fly, 3) * .3); L('engine', some((e) => e.def.veh && e.v > .5, 5) * .2); L('wind', .1); L('fire', Math.max(this.view.burn ? .12 : 0, this.view.fireZone?.some((x) => x.t > .5) ? .4 : 0));
@@ -106,6 +106,7 @@ export class Battle {
   }
   /** What beat you and what would have stopped it, in pictures and one line. */
   advice() {
+    const hq = this.sim.hq; if (hq.burnt > hq.max / 2) return 'It took too long and your base burned down. Attack faster.';
     const n = {}; for (const e of this.sim.ents) if (e.side === 1 && !e.def.base) n[typeOf(e.kind)] = (n[typeOf(e.kind)] || 0) + e.def.worth * e.hp / e.max; const top = Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0], by = top ? beatenBy(top).filter((k) => this.kinds.includes(k)) : [];
     return by.length ? `Their ${MANY[top]} got through. ${cap(words(by))} beat them.<span class="how">${by.map((k) => img(k)).join('')}<b>beat${by.length > 1 ? '' : 's'}</b>${img(TWIN[top])}</span>` : top && top !== 'rifle' ? `Their ${MANY[top]} got through. Send ${MANY[top]} of your own.` : 'Spend your money faster: more troops, sooner.';
   }

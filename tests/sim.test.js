@@ -6,12 +6,12 @@ import { Sim } from '../src/sim/sim.js';
 import { MISSIONS, unlocked, W, H } from '../src/sim/missions.js';
 import { UNITS, TROOPS, TPS, GENERALS, UPGRADES, POWERS, DIFFICULTY, CAP, FAST, OVERTIME } from '../src/sim/data.js';
 import { findPath } from '../src/sim/terrain.js';
-import { play } from './bots.js';
+import { play, brain } from './bots.js';
 
 const make = (i = 0, o = {}) => { const s = new Sim({ ...MISSIONS[i], foe: { start: 0, income: 0, base: 1 } }, { powers: Object.keys(POWERS), ...o }); s.money = 1e5; return s; };
 const run = (s, sec) => { const ev = []; for (let k = 0; k < sec * TPS && !s.over; k++) { s.step(); ev.push(...s.events.splice(0)); } return ev; };
 
-test('doing nothing loses every mission, even on easy with every upgrade a player could have', () => { for (let i = 0; i < 8; i++) for (const difficulty of ['easy', 'normal']) { const r = play(i, 'idle', { difficulty, upgrades: difficulty === 'easy' ? {} : { base: Math.min(6, i) } }); assert.equal(r.win, false, MISSIONS[i].id); assert.ok(!r.stuck, `${MISSIONS[i].id} never ended`); } });
+test('doing nothing loses every mission, even on easy with every upgrade a player could have', () => { for (let i = 0; i < 8; i++) for (const difficulty of ['easy', 'normal']) { const r = play(i, 'idle', { difficulty, upgrades: difficulty === 'easy' ? { hit: 6, troop: 6, base: 6, money: 6 } : {} }); assert.equal(r.win, false, MISSIONS[i].id); assert.ok(!r.stuck, `${MISSIONS[i].id} never ended`); } });
 test('same seed and same orders give the same battle', () => { const f = () => { const r = play(1, 'smart', { seed: 5 }); return [r.win, r.time, r.kills, r.lost, r.hq]; }; assert.deepEqual(f(), f()); });
 test('the first mission is won by just tapping soldiers, on every difficulty', () => { for (const difficulty of Object.keys(DIFFICULTY)) for (let seed = 1; seed <= 3; seed++) assert.ok(play(0, 'only:rifle', { difficulty, seed }).win, difficulty); });
 
@@ -30,6 +30,13 @@ test('troops fight what is in the way first, and come back for something at the 
   const s = make(), t = s.spawn('conscript', 1, 60, 40); s.den.wp = []; const w = s.spawn('warden', 0, 25, 40); run(s, 12); assert.equal(s.get(t.id), null, 'went past an enemy'); run(s, 1); const f = s.spawn('conscript', 1, 28, 44); f.def = { ...f.def, speed: 0 }; f.still = true; s.hq.wp = []; assert.ok(w.x > 32 && w.x < 75, `${w.x}`); run(s, 25); assert.equal(s.get(f.id), null, 'left the base alone');
 });
 test('a ridge stops a tank shell', () => { const s = make(2), t = s.terrain; let seen = 0; for (let z = 24; z < 58; z += 2) if (!t.clear(57, 24, 57, 58)) seen++; assert.ok(seen); assert.equal(t.clear(57, 24, 57, 58), false); assert.equal(t.clear(26, 41, 34, 41), true); });
+test('nobody stands around: a rocket truck with an enemy too close to hit goes for the next one', () => {
+  for (const kind of ['conscript', 'boar', 'breaker', 'flak']) { const s = make(); s.hq.wp = []; s.den.wp = []; const e = s.spawn(kind, 1, 33, 42); e.def = { ...e.def, speed: 0 }; e.still = true; e.wp = []; e.hp = e.max = 1e6; const t = s.spawn('truck', 0, 25, 40), x = t.x; let shot = 0; for (let k = 0; k < 14 * TPS; k++) { s.step(); for (const v of s.events.splice(0)) if (v.type === 'fire' && v.id === t.id) shot++; } assert.ok(t.x > x + 10 || shot, `${kind}: stood at ${t.x | 0} and never fired`); }
+});
+test('nobody jogs on the spot: troops on the move slip past friends who stopped to shoot', () => {
+  let worst = 0, where = ''; for (const i of [2, 4]) for (let seed = 1; seed <= 14; seed++) { const s = new Sim(MISSIONS[i], { kinds: unlocked(i).kinds, seed: seed * 31 + i }), b = brain(s, i, 'only:rifle', seed), at = new Map(); while (!s.over && s.t < 240) { s.step(); b(); const fired = new Set(s.events.splice(0).filter((e) => e.type === 'fire').map((e) => e.id)); for (const e of s.ents) if (!e.still) { const q = at.get(e.id); if (!q || fired.has(e.id) || Math.hypot(e.x - q[0], e.z - q[1]) > 1.5) at.set(e.id, [e.x, e.z, s.t]); else if (s.t - q[2] > worst) { worst = s.t - q[2]; where = `${MISSIONS[i].id} seed ${seed} ${e.kind} ${e.x | 0},${e.z | 0}`; } } } } assert.ok(worst < 7, `${worst.toFixed(1)} s: ${where}`);
+});
+test('a helicopter right above its target still hits it', () => { for (const d of [0, 1, 2]) { const s = make(); s.den.wp = []; const t = s.spawn('mammoth', 1, 60, 40); t.def = { ...t.def, speed: 0 }; t.still = true; t.wp = []; const h = s.spawn('heli', 0, 60 - d, 40); h.def = { ...h.def, speed: 0 }; run(s, 20); assert.ok(!s.get(t.id) || t.hp < t.max * .8, `${d} m: ${t.hp / t.max}`); } });
 test('cannons cannot touch helicopters, rockets bring them down', () => {
   const go = (k) => { const s = make(), h = s.spawn('vulture', 1, 60, 40); h.def = { ...h.def, speed: 0 }; h.wp = []; s.hq.wp = []; s.den.wp = []; const e = s.spawn(k, 0, 45, 40); e.hp = e.max = 1e6; run(s, 25); return s.get(h.id); }; assert.ok(go('warden')); assert.ok(go('heavy')); assert.equal(go('rocket'), null); assert.equal(go('lynx'), null);
 });

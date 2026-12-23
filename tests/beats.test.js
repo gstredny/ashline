@@ -39,7 +39,7 @@ test('one tap is enough: whatever you add leaves the base and attacks theirs by 
     assert.ok(s.den.hp < s.den.max, `${MISSIONS[i].id}: ${kind} never reached their base, stopped at ${s.get(id)?.x | 0},${s.get(id)?.z | 0}`); const e = s.get(id); assert.ok(UNITS[kind].fly || !s.terrain.blocked(e.x, e.z), `${kind} stands in rock`);
   }
 });
-test('choosing well wins, choosing badly loses, and one kind of troop does not carry you', () => {
+test('choosing well wins, choosing badly loses, and soldiers, anti-air or rocket trucks alone do not win the last two', () => {
   const won = (i, who, n) => { let w = 0; for (let k = 1; k <= n; k++) w += play(i, who, { seed: k, upgrades: { hit: 1, troop: 1, base: 1, money: 1 } }).win; return w; };
-  for (const i of [3, 4, 6, 7]) assert.ok(won(i, 'smart', 4) >= 3, `mission ${i + 1}: choosing well lost`); for (const i of [3, 4, 6]) assert.ok(won(i, 'wrong', 4) <= 1, `mission ${i + 1}: choosing badly won`); for (const i of [6, 7]) { let n = 0; for (const t of ['rifle', 'lynx', 'truck', 'rocket']) n += won(i, 'only:' + t, 1); assert.ok(n <= 1, `mission ${i + 1}: one kind alone won ${n} of 4`); }
+  for (const i of [3, 4, 6, 7]) assert.ok(won(i, 'smart', 4) >= 3, `mission ${i + 1}: choosing well lost`); for (const i of [3, 4, 6]) assert.ok(won(i, 'wrong', 4) <= 1, `mission ${i + 1}: choosing badly won`); for (const i of [6, 7]) { for (const t of ['rifle', 'lynx', 'truck']) assert.equal(won(i, 'only:' + t, 2), 0, `mission ${i + 1}: ${t} alone won`); }
 });

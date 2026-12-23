@@ -102,7 +102,7 @@ export class Sim {
   /** One star for winning, one if your base is still in good shape, one for being quick. */
   finish(win) { const f = Math.max(0, this.hq.hp / this.hq.max); this.over = { win, hq: f, stars: win ? 1 + (f >= .75) + (this.clock <= FAST) : 0, kills: this.kills, lost: this.lost, time: this.clock }; this.ev('over', this.over); }
   /** No battle drags on: after a while both bases burn at the same rate, so the one that is worse off falls first. If they are level, yours does. */
-  overtime() { if (this.clock < OVERTIME) return; if (!this.late) { this.late = true; this.ev('overtime'); } for (const b of [this.hq, this.den]) b.hp -= b.max * .015 * DT; }
+  overtime() { if (this.clock < OVERTIME) return; if (!this.late) { this.late = true; this.ev('overtime'); } for (const b of [this.hq, this.den]) { const n = b.max * .015 * DT; b.hp -= n; b.burnt = (b.burnt || 0) + n; } }
   /** The enemy works down its list, one thing after the other, as fast as its money comes in. */
   foeBuys() {
     const F = this.foe, d = UNITS[this.next]; F.money += F.income * DT; if (F.money < d.cost || this.used(1) + d.cap > CAP) return;
@@ -137,10 +137,10 @@ export class Sim {
     const w = e.def.weapons[0], at = this.get(e.target); if (at && !(at.def.base && w.proj !== 'arc' && dist(e, at) - at.def.r > w.range * .5)) { e.path = null; return; }   // shooting at the base they keep closing in, so those behind get a turn
     if (e.path && (this.tick + e.id) % 10) return; const home = e.side ? this.den : this.hq; let foe = null, bs = 1e9;
     for (const t of this.ents) {
-      if (t.side === e.side || !(t.def.fly ? w.air : w.ground)) continue; const k = VS[w.type][t.def.armor]; if (!k) continue;
+      if (t.side === e.side || !(t.def.fly ? w.air : w.ground) || dist(e, t) < w.min + 2) continue; const k = VS[w.type][t.def.armor]; if (!k) continue;   // too close to hit: go for the next one
       const s = dist(e, t) - Math.min(k, 1.3) * 25 - (dist(t, home) < 34 ? 30 : 0); if (s < bs) { bs = s; foe = t; }   // the nearest, but rather one it is good against, and first of all one at its own base
     }
-    if (!foe || dist(e, foe) < w.min + 2) { e.path = null; return; }
+    if (!foe) { e.path = null; return; }
     e.path = e.def.fly ? [[foe.x, foe.z]] : findPath(this.grid, e.x, e.z, foe.x, foe.z) || [[foe.x, foe.z]];
   }
   walk(e) {
@@ -167,7 +167,7 @@ export class Sim {
   scale(e, w) { return e.side ? this.diff.dmg : this.mod.hit * (e.kind === 'truck' ? this.mod.how : 1) * (1 + .18 * e.rank); }
   canHit(e, w, t) {
     if (t.hp <= 0 || t.side === e.side || !(t.def.fly ? w.air : w.ground)) return false;
-    const r = dist(e, t) - t.def.r * .6; if (r > w.range || r < w.min) return false;
+    const r = Math.max(0, dist(e, t) - t.def.r * .6); if (r > w.range || r < w.min) return false;
     return !!(e.def.fly || t.def.fly || t.def.base || w.proj === 'arc') || this.terrain.clear(e.x, e.z, t.x, t.z);
   }
   pick(e, w) {
@@ -248,6 +248,7 @@ export class Sim {
       const a = E[i]; if (a.still || a.hp <= 0) continue;
       for (let j = 0; j < E.length; j++) {
         const b = E[j]; if (a === b || b.hp <= 0 || !!a.def.fly !== !!b.def.fly || (!b.still && j < i)) continue;
+        if (a.side === b.side && !b.still && !a.path !== !b.path) continue;   // one has stopped to shoot: a friend on the move slips past
         const need = (a.def.r + b.def.r) * (b.still ? .92 : 1.15), dx = a.x - b.x, dz = a.z - b.z; if (Math.abs(dx) > need || Math.abs(dz) > need) continue;
         const r = Math.hypot(dx, dz) || .01; if (r >= need) continue;
         const push = (need - r) * .35, nx = dx / r || (a.id % 2 ? 1 : -1), nz = dz / r, wa = b.still ? 1 : b.def.r / (a.def.r + b.def.r);

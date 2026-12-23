@@ -5,13 +5,13 @@ import { fbm } from '../sim/terrain.js';
 import { icon } from './icons.js';
 
 const PLACE = [[13, 66], [24, 42], [36, 22], [45, 52], [57, 30], [66, 62], [78, 38], [89, 56]];
-const DIFF = { easy: 'They are slower and weaker. Good for kids.', normal: 'Pick what beats theirs, or lose.', hard: 'They are faster and stronger. Bring upgrades.' };
+const DIFF = { easy: 'They are slower and weaker. Good for kids.', normal: 'A fair fight. Pick what beats theirs.', hard: 'They are faster and stronger. Bring upgrades.' };
 const stars = (n, of = 3) => Array.from({ length: of }, (_, i) => icon('star', i < n ? 'full' : 'none')).join('');
 
 export class Menu {
   constructor(app) { this.app = app; this.el = document.getElementById('menu'); this.el.addEventListener('click', (e) => this.click(e)); this.page = 'title'; }
   hide() { this.el.hidden = true; }
-  show(p, i) { this.el.hidden = false; this.page = p; const S = this.app.store; if (i !== undefined) this.sel = i; else if (this.sel === undefined) { this.sel = MISSIONS.findIndex((_, k) => S.open(k) && !S.won(k)); if (this.sel < 0) this.sel = 7; } if (p === 'map' && i !== undefined && S.won(i) && i < 7 && !S.won(i + 1)) this.sel = i + 1; this.draw(); }
+  show(p, i) { this.el.hidden = false; this.page = p; const S = this.app.store; if (i !== undefined) this.sel = i; else if (this.sel === undefined) { this.sel = MISSIONS.findIndex((_, k) => S.open(k) && !S.won(k)); if (this.sel < 0) this.sel = 7; } if (i !== undefined && S.won(i) && i < 7 && !S.won(i + 1)) this.sel = i + 1; this.draw(); }
   note(t) { const n = document.createElement('p'); n.className = 'note'; n.textContent = t; this.el.append(n); setTimeout(() => n.remove(), 5000); }
   draw() {
     const S = this.app.store, p = this.page; if (p === 'title') return this.title();
@@ -48,7 +48,7 @@ ${m.adds.length ? '' : `<h3>Both sides have</h3><div class="foes">${pics(TROOPS.
   /** Four pictures. A star fills one dot, and that is all there is to know. */
   armory() {
     const S = this.app.store, pic = { hit: 'warden', troop: 'rifle', base: 'command' };
-    return `<header><h2>Upgrades</h2><p class="have">${icon('star', 'full')}<b>${S.free}</b></p><button data-act="respec" ${S.spent ? '' : 'disabled'}>Start over</button></header><div class="ups">${Object.entries(UPGRADES).map(([k, n]) => { const l = S.d.up[k] || 0, can = l < UPGRADE_MAX && S.free > 0; return `<button class="up ${can ? 'can' : ''} ${this.bought === k ? 'new' : ''}" data-buy="${k}" ${can ? '' : 'disabled'} aria-label="${n}, ${l} of ${UPGRADE_MAX}"><span class="art">${pic[k] ? `<img src="assets/icons/${pic[k]}.webp" alt="">` : icon('coins')}${k === 'money' ? '' : `<i class="${k}">${icon({ hit: 'burst', troop: 'heart', base: 'shield' }[k])}</i>`}</span><b>${n}</b><span class="dots">${Array.from({ length: UPGRADE_MAX }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span></button>`; }).join('')}</div>${S.free ? '' : '<p class="earn">Win missions to earn stars.</p>'}`;
+    return `<header><h2>Upgrades</h2><p class="have">${icon('star', 'full')}<b>${S.free}</b></p><button data-act="respec" ${S.spent ? '' : 'disabled'}>Start over</button></header><div class="ups">${Object.entries(UPGRADES).map(([k, n]) => { const l = S.d.up[k] || 0, can = l < UPGRADE_MAX && S.free > 0; return `<button class="up ${can ? 'can' : ''} ${this.bought === k ? 'new' : ''}" data-buy="${k}" ${can ? '' : 'disabled'} aria-label="${n}, ${l} of ${UPGRADE_MAX}"><span class="art">${pic[k] ? `<img src="assets/icons/${pic[k]}.webp" alt="">` : icon('coins')}${k === 'money' ? '' : `<i class="${k}">${icon({ hit: 'burst', troop: 'heart', base: 'shield' }[k])}</i>`}</span><b>${n}</b><span class="dots">${Array.from({ length: UPGRADE_MAX }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span></button>`; }).join('')}</div>${S.free || S.earned >= 24 ? '' : '<p class="earn">Win missions to earn stars.</p>'}`;
   }
   generals() {
     const S = this.app.store; return `<header><h2>Generals</h2><p>One leads each battle. Each brings a perk, and from mission 4 a power of their own.</p></header><div class="gens">${Object.entries(GENERALS).map(([k, q]) => { const open = S.wins >= q.unlock, on = S.d.general === k; return `<button class="gen ${on ? 'on' : ''}" data-gen="${k}" ${open ? '' : 'disabled'}>${this.badge(k)}<b>${q.name}</b><small class="r">${q.role}</small><span>${q.perk}</span><span class="p">${icon(q.power)}<em>${POWERS[q.power].name}.</em> ${POWERS[q.power].blurb}</span><u>${on ? 'In command' : open ? 'Put in command' : `Win ${q.unlock} missions to unlock`}</u></button>`; }).join('')}</div>`;
