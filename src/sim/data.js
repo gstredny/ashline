@@ -30,7 +30,7 @@ export const UNITS = {
   depot:     { name: 'Supply depot', blurb: 'Raises your income. Goes on a marked supply point.', build: 'def', cost: 130, time: 3, hp: 480, armor: 'struct', r: 3.4, weapons: [] },
   mine:      { name: 'Minefield', blurb: 'Six buried charges. One use each.', build: 'def', cost: 90, time: 1, hp: 1, armor: 'struct', r: .6, weapons: [] },
   // ---- your troops. The enemy fields the same seven, see TWIN below.
-  rifle:     { name: 'Soldiers', blurb: 'Cheap and quick. Dig in when they stand still.', build: 'troop', cost: 50, time: 2, hp: 300, men: 5, armor: 'inf', r: 1.6, speed: 6, turn: 9, cap: 1, line: 0,
+  rifle:     { name: 'Soldiers', blurb: 'Cheap and quick. They dig in where they stop.', build: 'troop', cost: 50, time: 2, hp: 300, men: 5, armor: 'inf', r: 1.6, speed: 6, turn: 9, cap: 1, line: 0,
                weapons: [w({ type: 'bullet', dmg: 11, reload: .25, range: 17, proj: 'bullet', air: true, acc: .85 })] },
   warden:    { name: 'Tank', blurb: 'Rolls over soldiers. Cannot shoot at helicopters.', build: 'troop', cost: 200, time: 4, hp: 1050, armor: 'heavy', r: 2.9, speed: 7, turn: 1.5, cap: 2, line: 0, veh: true, face: .75,
                weapons: [w({ type: 'ap', dmg: 135, reload: 2.7, range: 25, proj: 'shell', speed: 150, acc: .9 }), w({ type: 'bullet', dmg: 7, reload: .2, range: 18, proj: 'bullet', aux: true, acc: .8 })] },
@@ -75,11 +75,11 @@ export const LEVEL = { dmg: .32, hp: .3, range: .05, cost: [.65, .95] };   // fi
 export const RANKS = [2.2, 6];                                             // veteran, elite: multiples of own cost destroyed
 
 export const POWERS = {
-  barrage:  { name: 'Artillery barrage', blurb: 'Ten shells on one spot. Lands after 2 seconds.', cool: 70, first: 25, r: 9 },
-  airstrike:{ name: 'Airstrike', blurb: 'A jet drops a line of bombs away from your base.', cool: 100, first: 45, r: 7 },
+  barrage:  { name: 'Artillery barrage', blurb: 'Ten shells on one spot. Lands after 2 seconds.', cool: 70, first: 25, r: 9, lands: 3 },
+  airstrike:{ name: 'Airstrike', blurb: 'A jet drops a line of bombs away from your base.', cool: 100, first: 45, r: 7, lands: 2.9 },
   repair:   { name: 'Field workshop', blurb: 'Gives troops nearby half their health back, and mends some of your base.', cool: 80, first: 30, r: 20 },
   reserve:  { name: 'Armored reserve', blurb: 'Two free tanks arrive, above your troop limit.', cool: 130, first: 60, r: 5 },
-  fire:     { name: 'Firestorm', blurb: 'Sets the ground alight for 9 seconds.', cool: 75, first: 30, r: 8.5 },
+  fire:     { name: 'Firestorm', blurb: 'Sets the ground alight for 9 seconds.', cool: 75, first: 30, r: 8.5, lands: 3 },
 };
 
 export const GENERALS = {
@@ -88,17 +88,9 @@ export const GENERALS = {
   kane:   { name: 'Gen. Idris Kane', role: 'Artillery', unlock: 5, power: 'fire', perk: 'Rocket trucks hit 25% harder. Your power recharges 20% faster.' },
 };
 
-export const UPGRADES = {
-  rounds:  { group: 'Weapons', name: 'Tungsten rounds', effect: ['+12% gun damage', '+24% gun damage', '+36% gun damage'] },
-  charges: { group: 'Weapons', name: 'Shaped charges', effect: ['+12% shell and missile damage', '+24% shell and missile damage', '+36% shell and missile damage'] },
-  optics:  { group: 'Weapons', name: 'Long optics', effect: ['+5% range', '+10% range', '+15% range'] },
-  walls:   { group: 'Base', name: 'Hardened concrete', effect: ['+15% base health', '+30% base health', '+45% base health'] },
-  crews:   { group: 'Base', name: 'Repair crews', effect: ['Your base mends 0.3% a second', 'Your base mends 0.6% a second', 'Your base mends 0.9% a second'] },
-  drill:   { group: 'Troops', name: 'Combat drill', effect: ['+12% troop health', '+24% troop health', '+36% troop health, and a bigger army'] },
-  supply:  { group: 'Command', name: 'Supply lines', effect: ['+10% income', '+20% income', '+30% income'] },
-  chest:   { group: 'Command', name: 'War chest', effect: ['Start with $90 more', 'Start with $180 more', 'Start with $270 more'] },
-};
-export const UPGRADE_COST = [1, 2, 3];
+/** Four things a star can buy, six times each: 24 stars in the campaign, 24 to spend. What they do is in the Sim constructor. */
+export const UPGRADES = { hit: 'Hit harder', troop: 'Tougher troops', base: 'Stronger base', money: 'More money' };
+export const UPGRADE_MAX = 6;
 
 export const DIFFICULTY = {
   easy:   { name: 'Easy', hp: .78, dmg: .72, count: .8, income: 1.25, start: 1.35 },

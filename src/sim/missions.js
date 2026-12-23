@@ -8,7 +8,7 @@ export const W = 140, H = 80;
 
 export const MISSIONS = [
   {
-    id: 'm1', name: 'First light', place: 'Harrow farms', theme: 'fields', front: 80, start: 100, income: 2, pay: .8, par: 4, lead: 14, rest: 9, gap: 40, hq: [14, 40],
+    id: 'm1', name: 'First light', place: 'Harrow farms', theme: 'fields', front: 80, start: 100, income: 2, pay: .8, par: 4, lead: 6, rest: 9, gap: 40, hq: [14, 40],
     brief: 'The Karn Legion crossed the border at dawn and Harrow farms is the first thing in their way. Your base is there already. Add soldiers and stop them.',
     tip: 'Tap Soldiers to add more. They take their place by themselves.',
     adds: ['rifle'], with: ['rifle'],
@@ -25,7 +25,7 @@ export const MISSIONS = [
     ],
   },
   {
-    id: 'm2', name: 'Dust road', place: 'Kessel quarry', theme: 'desert', front: 82, start: 200, income: 2, pay: .45, par: 4, lead: 14, rest: 11, gap: 42, hq: [14, 38],
+    id: 'm2', name: 'Dust road', place: 'Kessel quarry', theme: 'desert', front: 82, start: 200, income: 2, pay: .45, par: 4, lead: 8, rest: 11, gap: 42, hq: [14, 38],
     brief: 'You have tanks now. So do they. Tanks roll over soldiers, so look at what is coming before you choose.',
     tip: 'Tanks beat soldiers. Only another tank stops a tank here.',
     adds: ['warden'], with: ['warden', 'rifle'],
@@ -43,7 +43,7 @@ export const MISSIONS = [
     ],
   },
   {
-    id: 'm3', name: 'Cold front', place: 'Orsk pass', theme: 'snow', front: 80, start: 200, income: 2, pay: .5, par: 6, lead: 15, rest: 12, gap: 44, hq: [14, 42],
+    id: 'm3', name: 'Cold front', place: 'Orsk pass', theme: 'snow', front: 80, start: 200, income: 2, pay: .5, par: 6, lead: 8, rest: 12, gap: 44, hq: [14, 42],
     brief: 'Orsk is the last open pass, so that is where their tanks are going. Rocket teams stop tanks. Soldiers stop rocket teams. Both sides know it.',
     tip: 'Rocket teams beat tanks. Soldiers beat rocket teams. Tanks beat soldiers.',
     adds: ['rocket'], with: ['rocket', 'rifle'],
@@ -62,7 +62,7 @@ export const MISSIONS = [
     ],
   },
   {
-    id: 'm4', name: 'Broken bridge', place: 'River Tamsen', theme: 'river', front: 76, start: 300, income: 2, pay: .5, par: 9, lead: 16, rest: 13, gap: 46, hq: [13, 40],
+    id: 'm4', name: 'Broken bridge', place: 'River Tamsen', theme: 'river', front: 76, start: 300, income: 2, pay: .5, par: 9, lead: 9, rest: 13, gap: 46, hq: [13, 40],
     brief: 'The bridges are jammed with their tanks and you have helicopters to send at them. Theirs are already in the air.',
     tip: 'Helicopters beat tanks, and tanks cannot shoot back. Rocket teams beat helicopters.',
     adds: ['heli'], with: ['heli', 'rocket'],
@@ -82,7 +82,7 @@ export const MISSIONS = [
     ],
   },
   {
-    id: 'm5', name: 'Rotor season', place: 'Lorne highlands', theme: 'highland', front: 80, start: 300, income: 2, pay: .3, par: 8, lead: 16, rest: 13, gap: 46, hq: [14, 40],
+    id: 'm5', name: 'Rotor season', place: 'Lorne highlands', theme: 'highland', front: 80, start: 300, income: 2, pay: .3, par: 8, lead: 9, rest: 13, gap: 46, hq: [14, 40],
     brief: 'They have stopped using the roads. Gunships are coming over the highlands from every side, and you finally have something built to bring them down.',
     tip: 'Anti-air beats helicopters. Tanks beat anti-air.',
     adds: ['lynx'], with: ['lynx', 'rifle'],
@@ -102,7 +102,7 @@ export const MISSIONS = [
     ],
   },
   {
-    id: 'm6', name: 'Blackout', place: 'Vesna district', theme: 'night', front: 80, start: 350, income: 2, pay: .32, par: 10, lead: 17, rest: 14, gap: 48, hq: [14, 40],
+    id: 'm6', name: 'Blackout', place: 'Vesna district', theme: 'night', front: 80, start: 350, income: 2, pay: .32, par: 10, lead: 9, rest: 14, gap: 48, hq: [14, 40],
     brief: 'The power is out across Vesna and the streets are full of their soldiers. Your rocket trucks can hit them from far away. Theirs can hit you.',
     tip: 'Rocket trucks beat anything on foot. Helicopters beat rocket trucks.',
     adds: ['truck'], with: ['truck', 'warden'],
@@ -121,7 +121,7 @@ export const MISSIONS = [
     ],
   },
   {
-    id: 'm7', name: 'Ashfall', place: 'Brandt steelworks', theme: 'ash', front: 80, start: 400, income: 2, pay: .28, par: 11, lead: 17, rest: 14, gap: 50, hq: [14, 40],
+    id: 'm7', name: 'Ashfall', place: 'Brandt steelworks', theme: 'ash', front: 80, start: 400, income: 2, pay: .28, par: 11, lead: 10, rest: 14, gap: 50, hq: [14, 40],
     brief: 'The steelworks has burned for three days. Both sides pulled their heavy tanks out of it, and theirs are pointed at you.',
     tip: 'A heavy tank beats any tank head on. Rocket teams and helicopters beat a heavy tank.',
     adds: ['heavy'], with: ['heavy'],
@@ -141,7 +141,7 @@ export const MISSIONS = [
     ],
   },
   {
-    id: 'm8', name: 'The Ash Line', place: 'Last ridge before home', theme: 'dusk', front: 84, start: 500, income: 2, pay: .42, par: 20, lead: 18, rest: 15, gap: 52, hq: [14, 40],
+    id: 'm8', name: 'The Ash Line', place: 'Last ridge before home', theme: 'dusk', front: 84, start: 500, income: 2, pay: .42, par: 20, lead: 10, rest: 15, gap: 52, hq: [14, 40],
     brief: 'There is no line behind this one. Everything they have is coming, and it is the same as everything you have. Choose better than they do.',
     tip: 'Read the next attack, then spend. Money on the wrong thing is money lost.',
     adds: [], with: ['warden', 'rocket', 'rifle'],

@@ -1,7 +1,7 @@
 // Simulated players. They use only the commands a person has, and see only what a person sees: the field and the next attack.
 import { Sim } from '../src/sim/sim.js';
 import { MISSIONS, unlocked } from '../src/sim/missions.js';
-import { UNITS, UPGRADES, UPGRADE_COST, GENERALS, BEATS, beatenBy, typeOf } from '../src/sim/data.js';
+import { UNITS, UPGRADES, UPGRADE_MAX, GENERALS, BEATS, beatenBy, typeOf } from '../src/sim/data.js';
 
 const rng = (s) => () => { let t = (s += 0x6d2b79f5); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 /* idle    adds one squad so the clock starts, then watches.
@@ -34,10 +34,7 @@ export function brain(sim, index, skill, seed = 1) {
   };
   const act = () => {
     if (skill === 'idle') { if (!sim.begun) buy('rifle'); return; } const foes = sim.ents.filter((e) => e.side === 1);
-    if (skill === 'smart' || skill === 'sharp') for (const p of sim.powers) if (sim.t >= p.at && foes.length > 2) {
-      if (p.key === 'repair') { const h = sim.ents.filter((e) => e.side === 0 && !e.still && e.hp < e.max * .55); if (h.length > 1) sim.cmd({ t: 'power', key: p.key, x: h[0].x, z: h[0].z }); }
-      else if (p.key === 'reserve') sim.cmd({ t: 'power', key: p.key, x: sim.hq.x + 26, z: sim.hq.z }); else { const f = foes.find((e) => !e.def.fly && e.x < 75); if (f) sim.cmd({ t: 'power', key: p.key, x: f.x, z: f.z }); }
-    }
+    if (skill === 'smart' || skill === 'sharp') for (const p of sim.powers) if (sim.wait(p) <= 0 && foes.length > 2 && (p.key !== 'repair' || sim.ents.filter((e) => e.side === 0 && !e.still && e.hp < e.max * .55).length > 1)) sim.cmd({ t: 'power', key: p.key });
     const k = choose(); if (k) buy(k);
   };
   const tick = () => { if (sim.t >= next || !sim.begun) { next = sim.t + (EVERY[skill] || 1.5); act(); } };
@@ -51,8 +48,5 @@ export function play(index, skill, o = {}) {
   return { ...(sim.over || { win: false, stars: 0, hq: 0, lost: sim.lost, stuck: true, time: sim.t, wave: sim.wave }), log: tick.log, sim };
 }
 
-/** Upgrades a sensible person would have bought with this many stars. */
-export function shop(stars) {
-  const order = ['supply', 'charges', 'rounds', 'walls', 'supply', 'charges', 'drill', 'optics', 'chest', 'rounds', 'drill', 'crews', 'charges', 'optics', 'supply'], up = {};
-  for (const k of order) { const c = UPGRADE_COST[up[k] || 0]; if (UPGRADES[k] && c <= stars) { stars -= c; up[k] = (up[k] || 0) + 1; } } return up;
-}
+/** Upgrades bought evenly with this many stars. */
+export function shop(stars) { const up = {}, k = Object.keys(UPGRADES); for (let i = 0; i < Math.min(stars, k.length * UPGRADE_MAX); i++) up[k[i % k.length]] = (up[k[i % k.length]] || 0) + 1; return up; }

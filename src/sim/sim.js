@@ -4,6 +4,7 @@ import { Terrain, flowField, findPath, lineDist, CELL, GW, GH } from './terrain.
 import { W, H } from './missions.js';
 
 const DT = 1 / TPS, RANK_HP = 1.15;
+const AHEAD = 34, CHASE = 122;   // your troops wait this far in front of their places at the base, and do not chase anyone past here
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 const turn = (a, b, m) => { const d = wrap(b - a); return a + Math.max(-m, Math.min(m, d)); };
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -22,15 +23,14 @@ export class Sim {
     this.queue = []; this.strikes = []; this.over = null; this.kills = 0; this.lost = 0; this.spent = 0;
     const lv = (k) => upgrades[k] || 0;
     this.mod = {
-      gun: 1 + .12 * lv('rounds'), shell: 1 + .12 * lv('charges'), range: 1 + .05 * lv('optics'),
-      wall: 1 + .15 * lv('walls'), mend: .003 * lv('crews'), troop: 1 + .12 * lv('drill'),
-      income: (1 + .1 * lv('supply')) * this.diff.income,
+      hit: 1 + .07 * lv('hit'), troop: 1 + .08 * lv('troop'), base: 1 + .15 * lv('base'),
+      income: (1 + .05 * lv('money')) * this.diff.income,
       quick: general === 'ortega' ? .5 : 1,
       vehCost: general === 'voss' ? .88 : 1, vehHp: general === 'voss' ? 1.2 : 1,
       how: general === 'kane' ? 1.25 : 1, cool: general === 'kane' ? .8 : 1,
     };
-    this.paid = 0; this.money = Math.round(mission.start * this.diff.start) + 90 * lv('chest');
-    this.capMax = 16 + (lv('drill') >= 3 ? 3 : 0);
+    this.paid = 0; this.money = Math.round(mission.start * this.diff.start) + 25 * lv('money');
+    this.capMax = 16;
     this.wave = 0; this.waveAt = mission.lead; this.spawns = [];
     this.begun = false; this.calm = true;                                   // the clock starts with your first order
     this.nodes = (mission.nodes || []).map(([x, z, rate], i) => ({ i, x, z, rate, by: 0 }));
@@ -55,8 +55,7 @@ export class Sim {
     const def = UNITS[kind];
     let hp = def.hp;
     if (side === 1) hp *= this.diff.hp * (def.boss ? this.bossHp : 1);
-    else if (kind === 'command') hp *= this.mod.wall;
-    else if (def.build === 'def') hp *= this.mod.wall;
+    else if (def.build !== 'troop') hp *= this.mod.base;
     else hp *= this.mod.troop * (def.veh ? this.mod.vehHp : 1);
     const a = side === 1 ? Math.PI : 0;
     const e = {
@@ -154,8 +153,8 @@ export class Sim {
       if (this.money < cost) return no('Not enough money');
       if (this.capUsed + d.cap > this.capMax) return no('Your army is full');
       this.money -= cost; this.spent += cost;
-      if (!this.begun) { this.begun = true; this.waveAt = this.t + this.m.lead; for (const p of this.powers) p.at += this.t; }
-      const [x, z] = c.x === undefined ? this.post(c.kind) : [c.x, c.z], time = d.time * this.mod.quick;
+      if (!this.begun) { this.begun = true; this.waveAt = this.t + this.m.lead; for (const p of this.powers) p.at += this.t; for (const e of this.ents) if (e.side === 0 && !e.still) { e.post = null; e.post = this.post(e.kind, AHEAD); } }
+      const [x, z] = c.x === undefined ? this.post(c.kind, AHEAD) : [c.x, c.z], time = d.time * this.mod.quick;
       this.queue.push({ kind: c.kind, left: time, time, x, z, paid: cost });
       return { ok: true, x, z };
     }
@@ -182,7 +181,7 @@ export class Sim {
       if (e.level >= 3) return no('Fully upgraded');
       const cost = this.upgradeCost(e); if (this.money < cost) return no('Not enough money');
       this.money -= cost; this.spent += cost; e.paid += cost; e.level++;
-      const f = e.hp / e.max; e.max = e.def.hp * this.mod.wall * (1 + LEVEL.hp * (e.level - 1)) * RANK_HP ** e.rank; e.hp = Math.min(e.max, e.max * f + e.max * .15);
+      const f = e.hp / e.max; e.max = e.def.hp * this.mod.base * (1 + LEVEL.hp * (e.level - 1)) * RANK_HP ** e.rank; e.hp = Math.min(e.max, e.max * f + e.max * .15);
       this.ev('upgraded', { id: e.id, x: e.x, z: e.z }); return { ok: true };
     }
     if (c.t === 'repair' && e && e.side === 0 && e.hp < e.max - 1) {
@@ -193,7 +192,8 @@ export class Sim {
     if (c.t === 'power') {
       const p = this.powers.find((q) => q.key === c.key); if (!p) return no('');
       if (this.wait(p) > 0) return no('Still recharging');
-      p.at = this.t + p.cool; this.usePower(c.key, c.x, c.z); return { ok: true };
+      const at = c.x === undefined ? this.best(c.key) : [c.x, c.z]; if (!at) return no('Nothing to use it on');
+      p.at = this.t + p.cool; this.usePower(c.key, ...at); return { ok: true, x: at[0], z: at[1] };
     }
     return no('');
   }
@@ -204,22 +204,28 @@ export class Sim {
   upgradeCost(e) { return Math.round(e.def.cost * LEVEL.cost[e.level - 1]); }
   repairCost(e) { return Math.max(5, Math.round((1 - e.hp / e.max) * (e === this.hq ? 500 : (e.paid || e.def.cost || 300)) * .45)); }
 
-  /** The next free place in front of the base: tanks and soldiers first, rockets behind them, trucks at the back. */
-  post(kind) {
-    const d = UNITS[kind], taken = [...this.ents.filter((e) => e.side === 0 && !e.still).map((e) => { const p = e.path?.at(-1); return [p ? p[0] : e.x, p ? p[1] : e.z, e.def.r, !!e.def.fly]; }), ...this.queue.map((q) => [q.x, q.z, UNITS[q.kind].r, !!UNITS[q.kind].fly])];
+  /** The next free place, at the base or further ahead: tanks and soldiers in front, rockets behind them, trucks at the back. */
+  post(kind, ahead = 0) {
+    const d = UNITS[kind], taken = [...this.ents.filter((e) => e.side === 0 && !e.still).map((e) => [...(e.post || [e.x, e.z]), e.def.r, !!e.def.fly]), ...this.queue.map((q) => [q.x, q.z, UNITS[q.kind].r, !!UNITS[q.kind].fly])];
     let best = null, bs = 1e9;
     for (let i = 0; i < 9; i++) for (let j = -6; j <= 6; j++) {
-      const x = this.hq.x + [26, 20, 14][d.line] - i * 2 + (i > 5 ? 16 : 0), z = this.hq.z + (d.fly ? 8 : 0) + j * 3; if (z < 5 || z > H - 5 || (!d.fly && [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]].some(([a, b]) => this.terrain.blocked(x + a, z + b))) || Math.hypot(x - this.hq.x, z - this.hq.z) < this.hq.def.r + 3) continue;
+      const x = this.hq.x + ahead + [26, 20, 14][d.line] - i * 2 + (i > 5 ? 16 : 0), z = this.hq.z + (d.fly ? 8 : 0) + j * 3; if (z < 5 || z > H - 5 || (!d.fly && [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]].some(([a, b]) => this.terrain.blocked(x + a, z + b))) || Math.hypot(x - this.hq.x, z - this.hq.z) < this.hq.def.r + 3) continue;
       if (taken.some((q) => q[3] === !!d.fly && Math.hypot(q[0] - x, q[1] - z) < q[2] + d.r + .4)) continue;
       const s = Math.abs(j) * 1.1 + i * 3; if (s < bs) { bs = s; best = [x, z]; }
     }
-    return best || [this.hq.x + 14, this.hq.z];
+    return best || [this.hq.x + ahead + 14, this.hq.z];
   }
   moveTo(e, x, z) {
     if (!e.auto) e.post = [x, z];
     if (e.def.fly) { e.path = [[x, z]]; e.idle = 0; return; }
     e.path = findPath(this.dyn, e.x, e.z, x, z) || [[x, z]];
     e.idle = 0;
+  }
+  /** Where a power does the most good right now: the thickest crowd it can hurt, or the most hurt of yours. Null if there is nothing to do. */
+  best(key) {
+    const P = POWERS[key]; if (key === 'reserve') return this.post('warden', AHEAD); const mend = key === 'repair', L = [];
+    for (const e of this.ents) if (mend ? e.side === 0 && e.hp < e.max * .9 && !(e.fix > 0) : e.side === 1 && !e.def.fly) L.push([e.x + Math.cos(e.a) * e.v * (P.lands || 0), e.z + Math.sin(e.a) * e.v * (P.lands || 0), mend ? (1 - e.hp / e.max) * (e.def.cost || 400) : e.def.worth * e.hp / e.max]);
+    let b = null, bs = 0; for (const [x, z] of L) { let s = 0; for (const [a, c, v] of L) if (Math.hypot(a - x, c - z) < P.r) s += v; if (s > bs) { bs = s; b = [x, z]; } } return b;
   }
   usePower(key, x, z) {
     const S = (d, o) => this.strikes.push({ at: this.t + d, ...o });
@@ -232,7 +238,7 @@ export class Sim {
     }
     if (key === 'fire') S(1.6, { kind: 'fire', x, z });
     if (key === 'repair') for (const e of this.ents) if (e.side === 0 && dist(e, { x, z }) < POWERS.repair.r + (e === this.hq ? 6 : 0)) { e.fix = Math.max(e.fix || 0, Math.min(e.max - e.hp, e.max * (e === this.hq ? .2 : .5))); this.ev('mend', { id: e.id, x: e.x, z: e.z }); }
-    if (key === 'reserve') for (const s of [-3.5, 3.5]) { const e = this.spawn('warden', 0, 2, this.hq.z + s * 4, { free: true, paid: 0 }); this.moveTo(e, x, z + s); this.ev('arrive', { id: e.id, kind: 'warden' }); }
+    if (key === 'reserve') for (const s of [-3.5, 3.5]) { const e = this.spawn('warden', 0, 2, this.hq.z + s * 4, { free: true, paid: 0, post: this.post('warden', AHEAD) }); this.ev('arrive', { id: e.id, kind: 'warden' }); }
   }
 
   // ------------------------------------------------------------ time
@@ -300,8 +306,7 @@ export class Sim {
     q.left -= DT;
     if (q.left > 0) return;
     this.queue.shift();
-    const e = this.spawn(q.kind, 0, this.hq.x + 8.5, this.hq.z + (this.rnd() - .5) * 6, { paid: q.paid });
-    this.moveTo(e, q.x, q.z);
+    const e = this.spawn(q.kind, 0, this.hq.x + 8.5, this.hq.z + (this.rnd() - .5) * 6, { paid: q.paid, post: [q.x, q.z] });
     this.ev('arrive', { id: e.id, kind: q.kind });
   }
   runStrikes() {
@@ -328,7 +333,6 @@ export class Sim {
       return;
     }
     if (e.kind === 'mine') return this.mine(e);
-    if (e === this.hq && this.mod.mend && this.t - e.hurt > 3) e.hp = Math.min(e.max, e.hp + e.max * this.mod.mend * DT);
     if (e.rank >= 2 && this.t - e.hurt > 3) e.hp = Math.min(e.max, e.hp + e.max * .012 * DT);
     if (this.calm && e.side === 0 && !e.still) e.hp = Math.min(e.max, e.hp + e.max * .025 * DT);        // your troops patch themselves up between attacks
     if (e.supp > 0) e.supp -= DT;
@@ -342,11 +346,11 @@ export class Sim {
     let k = 1;
     if (e.side === 1) return this.diff.dmg;
     if (e.still) k *= 1 + LEVEL.dmg * (e.level - 1);
-    k *= w.type === 'bullet' || w.type === 'cannon' ? this.mod.gun : this.mod.shell;
+    k *= this.mod.hit;
     if (e.kind === 'truck') k *= this.mod.how;
     return k * (1 + .18 * e.rank);
   }
-  reach(e, w) { return w.range * (e.side === 0 ? this.mod.range * (e.still ? 1 + LEVEL.range * (e.level - 1) : 1) : 1); }
+  reach(e, w) { return w.range * (e.side === 0 && e.still ? 1 + LEVEL.range * (e.level - 1) : 1); }
   canHit(e, w, t) {
     if (t.hp <= 0 || t.side === e.side || t.kind === 'mine') return false;
     if (t.def.fly ? !w.air : !w.ground) return false;
@@ -402,18 +406,19 @@ export class Sim {
     }
     this.drive(e, want, sp);
   }
-  /** Left alone, your troops look after themselves: go for what comes near their place, fight, and walk back. */
-  fend(e) {
-    if (e.order) { e.auto = false; return; }
-    if (e.auto && e.target && e.path) { e.path = null; return; }                       // close enough: stop and shoot
-    if ((e.path && !e.auto) || e.target || (this.tick + e.id) % 10) return;
-    const w = e.def.weapons[0], home = e.post ||= [e.x, e.z]; let foe = null, bd = e.def.fly ? 52 : 34;
-    if (w.proj !== 'arc') for (const t of this.ents) if (t.side === 1 && (t.def.fly ? w.air : w.ground) && VS[w.type][t.def.armor] >= .4) { const r = Math.hypot(t.x - home[0], t.z - home[1]); if (r < bd) { bd = r; foe = t; } }
-    const [x, z] = foe ? [foe.x, foe.z] : home; if (!foe && Math.hypot(e.x - x, e.z - z) < 2.5) { e.auto = false; return; }
+  /** Nobody has to tell your troops where to go. They go for the enemy, stop where they can hit him, and hold the middle of the field in between. */
+  hunt(e) {
+    if (e.order) { e.auto = false; return; } if ((e.path && !e.auto) || !this.begun) return;
+    if (e.target) { if (e.path) e.path = null; return; }                               // close enough: stop and shoot
+    if ((this.tick + e.id) % 10) return;
+    const w = e.def.weapons[0]; let foe = null, bs = 1e9;
+    for (const t of this.ents) { const k = t.side === 1 && t.x < CHASE && (t.def.fly ? w.air : w.ground) && VS[w.type][t.def.armor]; if (!k) continue; const s = dist(e, t) - Math.min(k, 1.3) * 25 - (dist(t, this.hq) < 34 ? 30 : 0); if (s < bs) { bs = s; foe = t; } }   // the nearest, but rather one it is good against, and first of all one at your base
+    if (foe && dist(e, foe) < w.min + 2) return;
+    const [x, z] = foe ? [foe.x, foe.z] : e.post ||= [e.x, e.z]; if (!foe && Math.hypot(e.x - x, e.z - z) < 2.5) return;
     e.auto = true; this.moveTo(e, x, z);
   }
   obey(e) {
-    this.fend(e);
+    this.hunt(e);
     const d = e.def, foe = e.order && this.get(e.order);
     if (e.order && !foe) e.order = null;
     if (foe) {
@@ -451,9 +456,9 @@ export class Sim {
     e.a = turn(e.a, r > R * .8 ? want : to, d.turn * DT); e.v += (sp - e.v) * DT * 1.6;
     e.x = Math.max(1, Math.min(W + 6, e.x + Math.cos(want) * e.v * DT)); e.z = Math.max(1, Math.min(H - 1, e.z + Math.sin(want) * e.v * DT));
   }
-  /** Your helicopter: goes where it is told, holds there, and turns to face what it can hit. */
+  /** Your helicopter: flies to what it hunts, holds there, and turns to face what it can hit. */
   hover(e) {
-    this.fend(e);
+    this.hunt(e);
     const d = e.def, foe = e.order && this.get(e.order), t = this.get(e.target); if (e.order && !foe) e.order = null;
     if (foe && this.canHit(e, d.weapons[0], foe)) e.path = null; else if (foe) e.path = [[foe.x, foe.z]];
     const goal = e.path?.[0], r = goal ? Math.hypot(goal[0] - e.x, goal[1] - e.z) : 0; if (goal && r < 1) e.path = null;
