@@ -39,7 +39,7 @@ test('one tap is enough: whatever you add leaves the base and attacks theirs by 
     assert.ok(s.den.hp < s.den.max, `${MISSIONS[i].id}: ${kind} never reached their base, stopped at ${s.get(id)?.x | 0},${s.get(id)?.z | 0}`); const e = s.get(id); assert.ok(UNITS[kind].fly || !s.terrain.blocked(e.x, e.z), `${kind} stands in rock`);
   }
 });
-test('from mission 4 on Normal, tapping anything is not enough and choosing well is; Hard is harder still', () => {
+test('missions 4 to 8 together, on Normal: tapping anything wins clearly less often than choosing well, and less again on Hard', () => {
   const won = (who, difficulty) => { let w = 0; for (const i of [3, 4, 5, 6, 7]) for (let k = 1; k <= 5; k++) w += play(i, who, { seed: k, difficulty, upgrades: shop(i * 2) }).win; return w; }, any = won('random', 'normal'), well = won('smart', 'normal'), hard = won('random', 'hard'); assert.ok(any <= 17, `tapping anything won ${any} of 25`); assert.ok(well >= 22, `choosing well won ${well} of 25`); assert.ok(hard < any, `${hard} on Hard, ${any} on Normal`);
 });
 test('choosing well wins, choosing badly loses, and soldiers, anti-air or rocket trucks alone do not win the last two', () => {

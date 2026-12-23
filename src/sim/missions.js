@@ -2,7 +2,7 @@
 // Every mission: two bases, and both sides buy from the same list. Each mission adds one new thing, to both sides.
 // adds: what is new. plan: what the enemy buys, one after the other, over and over; the screen always shows the next one.
 // start, income: your money at the start and per second. foe: the same for the enemy, and how strong his base is next to yours.
-// foe.normal: this much more money for him, on Normal only. From mission 4 on, tapping anything should not be enough.
+// foe.normal: this much more money for him, on Normal only. From mission 4 on, so tapping anything wins clearly less often than choosing well.
 export const W = 140, H = 80;
 
 export const MISSIONS = [
