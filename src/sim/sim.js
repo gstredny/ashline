@@ -26,7 +26,7 @@ export class Sim {
       vehCost: general === 'voss' ? .88 : 1, vehHp: general === 'voss' ? 1.2 : 1,
     };
     this.money = Math.round(mission.start * D.start) + 25 * lv('money'); this.income = mission.income * D.income * (1 + .05 * lv('money')); this.queue = [];
-    this.foe = { money: mission.foe.start * D.foe, income: mission.foe.income * D.foe, queue: [], n: 0 };
+    const rich = D.foe * (mission.foe[difficulty] || 1); this.foe = { money: mission.foe.start * rich, income: mission.foe.income * rich, queue: [], n: 0 };
     this.begun = false; this.clock = 0;                                       // seconds since your first order: until then nothing happens
     this.powers = powers.map((k) => ({ key: k, at: POWERS[k].first * this.mod.cool, cool: POWERS[k].cool * this.mod.cool }));
     this.hq = this.spawn('command', 0, ...mission.hq); this.den = this.spawn('den', 1, ...mission.den);

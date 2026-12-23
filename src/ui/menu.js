@@ -5,7 +5,7 @@ import { fbm } from '../sim/terrain.js';
 import { icon } from './icons.js';
 
 const PLACE = [[13, 66], [24, 42], [36, 22], [45, 52], [57, 30], [66, 62], [78, 38], [89, 56]];
-const DIFF = { easy: 'They are slower and weaker. Good for kids.', normal: 'A fair fight. Pick what beats theirs.', hard: 'They are faster and stronger. Bring upgrades.' };
+const DIFF = { easy: 'They are slower and weaker. Good for kids.', normal: 'Pick what beats theirs.', hard: 'They hit harder and last longer. Bring upgrades.' };
 const stars = (n, of = 3) => Array.from({ length: of }, (_, i) => icon('star', i < n ? 'full' : 'none')).join('');
 
 export class Menu {

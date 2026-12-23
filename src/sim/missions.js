@@ -2,6 +2,7 @@
 // Every mission: two bases, and both sides buy from the same list. Each mission adds one new thing, to both sides.
 // adds: what is new. plan: what the enemy buys, one after the other, over and over; the screen always shows the next one.
 // start, income: your money at the start and per second. foe: the same for the enemy, and how strong his base is next to yours.
+// foe.normal: this much more money for him, on Normal only. From mission 4 on, tapping anything should not be enough.
 export const W = 140, H = 80;
 
 export const MISSIONS = [
@@ -36,7 +37,7 @@ export const MISSIONS = [
     ruins: [[30, 24, 7, 6, .3]],
   },
   {
-    id: 'm4', name: 'Broken bridge', place: 'River Tamsen', theme: 'river', hq: [14, 40], den: [98, 40], start: 300, income: 10, foe: { start: 360, income: 12, base: 1 },
+    id: 'm4', name: 'Broken bridge', place: 'River Tamsen', theme: 'river', hq: [14, 40], den: [98, 40], start: 300, income: 10, foe: { start: 360, income: 12, base: 1, normal: 1.3 },
     brief: 'Two bridges, and their tanks are on both. Helicopters do not need a bridge.',
     tip: 'Helicopters beat tanks, and tanks cannot shoot back. Rocket teams beat helicopters.',
     adds: ['heli'], plan: ['warden', 'warden', 'rifle', 'rifle', 'heli', 'rocket', 'rocket', 'rifle', 'warden', 'heli'],
@@ -47,7 +48,7 @@ export const MISSIONS = [
     ruins: [[82, 14, 8, 6, 0], [112, 24, 9, 7, .2], [82, 67, 8, 7, -.2]],
   },
   {
-    id: 'm5', name: 'Rotor season', place: 'Lorne highlands', theme: 'highland', hq: [14, 40], den: [98, 40], start: 300, income: 10, foe: { start: 390, income: 13, base: 1 },
+    id: 'm5', name: 'Rotor season', place: 'Lorne highlands', theme: 'highland', hq: [14, 40], den: [98, 40], start: 300, income: 10, foe: { start: 390, income: 13, base: 1, normal: 1.3 },
     brief: 'They have stopped using the roads. Gunships are coming over the highlands, and you finally have something built to bring them down.',
     tip: 'Anti-air beats helicopters. Tanks beat anti-air.',
     adds: ['lynx'], plan: ['heli', 'rifle', 'rifle', 'heli', 'lynx', 'warden', 'warden', 'rifle', 'heli', 'heli', 'rocket', 'rocket'],
@@ -57,7 +58,7 @@ export const MISSIONS = [
     ruins: [[58, 41, 7, 6, .5], [84, 18, 7, 6, .1]],
   },
   {
-    id: 'm6', name: 'Blackout', place: 'Vesna district', theme: 'night', hq: [14, 40], den: [98, 40], start: 300, income: 11, foe: { start: 300, income: 11, base: 1 },
+    id: 'm6', name: 'Blackout', place: 'Vesna district', theme: 'night', hq: [14, 40], den: [98, 40], start: 300, income: 11, foe: { start: 300, income: 11, base: 1, normal: 1.3 },
     brief: 'The power is out across Vesna and the streets are full of their soldiers. Your rocket trucks can hit them from far away. Theirs can hit you.',
     tip: 'Rocket trucks beat anything on foot. Helicopters beat rocket trucks.',
     adds: ['truck'], plan: ['rifle', 'rifle', 'rifle', 'truck', 'warden', 'rocket', 'rocket', 'rocket', 'heli', 'rifle', 'rifle', 'truck', 'warden'],
@@ -66,7 +67,7 @@ export const MISSIONS = [
     ruins: [[43, 27, 20, 12, 0], [70, 27, 20, 12, 0], [43, 53, 20, 12, 0], [70, 53, 20, 12, 0], [122, 27, 18, 12, 0], [122, 53, 18, 12, 0], [44, 3, 26, 6, 0], [82, 3, 26, 6, 0], [44, 77, 26, 6, 0], [82, 77, 26, 6, 0]],
   },
   {
-    id: 'm7', name: 'Ashfall', place: 'Brandt steelworks', theme: 'ash', hq: [14, 40], den: [98, 40], start: 400, income: 13, foe: { start: 480, income: 15.6, base: 1 },
+    id: 'm7', name: 'Ashfall', place: 'Brandt steelworks', theme: 'ash', hq: [14, 40], den: [98, 40], start: 400, income: 13, foe: { start: 480, income: 15.6, base: 1, normal: 1.3 },
     brief: 'The steelworks has burned for three days. Both sides pulled their heavy tanks out of it, and theirs are pointed at you.',
     tip: 'A heavy tank beats any tank head on. Rocket teams and helicopters beat a heavy tank.',
     adds: ['heavy'], plan: ['warden', 'warden', 'rifle', 'rifle', 'heavy', 'heli', 'rifle', 'rifle', 'rocket', 'truck', 'heavy', 'lynx', 'heli'],
@@ -76,7 +77,7 @@ export const MISSIONS = [
     ruins: [[118, 28, 16, 9, 0], [118, 53, 14, 10, 0], [60, 3, 20, 5, 0], [62, 78, 20, 4, 0], [30, 24, 7, 6, .3]],
   },
   {
-    id: 'm8', name: 'The Ash Line', place: 'Last ridge before home', theme: 'dusk', hq: [14, 40], den: [98, 41], start: 400, income: 14, foe: { start: 620, income: 21.7, base: 1.25 },
+    id: 'm8', name: 'The Ash Line', place: 'Last ridge before home', theme: 'dusk', hq: [14, 40], den: [98, 41], start: 400, income: 14, foe: { start: 620, income: 21.7, base: 1.25, normal: 1.3 },
     brief: 'Everything they have is here, and it is the same as everything you have. Choose better than they do.',
     tip: 'Look at what they make next, then tap what beats it.',
     adds: [], plan: ['rifle', 'rifle', 'rifle', 'warden', 'heli', 'heli', 'rocket', 'rocket', 'rifle', 'heavy', 'truck', 'lynx', 'heli', 'warden', 'warden', 'rifle', 'rifle', 'heavy', 'rocket', 'truck'],

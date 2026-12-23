@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Sim } from '../src/sim/sim.js';
 import { MISSIONS, unlocked } from '../src/sim/missions.js';
 import { UNITS, BEATS, TROOPS, TWIN, TPS, DIFFICULTY, typeOf, beatenBy } from '../src/sim/data.js';
-import { play } from './bots.js';
+import { play, shop } from './bots.js';
 
 const flat = { ...MISSIONS[0], ridges: [], woods: [], ruins: [], roads: [[[0, 40], [140, 40]]] };
 /** How many of each to put up so that a costs no more than b, and as nearly the same as it can be. */
@@ -39,7 +39,10 @@ test('one tap is enough: whatever you add leaves the base and attacks theirs by 
     assert.ok(s.den.hp < s.den.max, `${MISSIONS[i].id}: ${kind} never reached their base, stopped at ${s.get(id)?.x | 0},${s.get(id)?.z | 0}`); const e = s.get(id); assert.ok(UNITS[kind].fly || !s.terrain.blocked(e.x, e.z), `${kind} stands in rock`);
   }
 });
+test('from mission 4 on Normal, tapping anything is not enough and choosing well is; Hard is harder still', () => {
+  const won = (who, difficulty) => { let w = 0; for (const i of [3, 4, 5, 6, 7]) for (let k = 1; k <= 5; k++) w += play(i, who, { seed: k, difficulty, upgrades: shop(i * 2) }).win; return w; }, any = won('random', 'normal'), well = won('smart', 'normal'), hard = won('random', 'hard'); assert.ok(any <= 17, `tapping anything won ${any} of 25`); assert.ok(well >= 22, `choosing well won ${well} of 25`); assert.ok(hard < any, `${hard} on Hard, ${any} on Normal`);
+});
 test('choosing well wins, choosing badly loses, and soldiers, anti-air or rocket trucks alone do not win the last two', () => {
-  const won = (i, who, n) => { let w = 0; for (let k = 1; k <= n; k++) w += play(i, who, { seed: k, upgrades: { hit: 1, troop: 1, base: 1, money: 1 } }).win; return w; };
+  const won = (i, who, n, difficulty = 'normal') => { let w = 0; for (let k = 1; k <= n; k++) w += play(i, who, { seed: k, difficulty, upgrades: shop(i * 2) }).win; return w; };   // two stars spent for every mission won
   for (const i of [3, 4, 6, 7]) assert.ok(won(i, 'smart', 4) >= 3, `mission ${i + 1}: choosing well lost`); for (const i of [3, 4, 6]) assert.ok(won(i, 'wrong', 4) <= 1, `mission ${i + 1}: choosing badly won`); for (const i of [6, 7]) { for (const t of ['rifle', 'lynx', 'truck']) assert.equal(won(i, 'only:' + t, 2), 0, `mission ${i + 1}: ${t} alone won`); }
 });
